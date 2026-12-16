@@ -2,11 +2,14 @@ const { Sequelize } = require('sequelize');
 require('dotenv').config();
 
 const isRemoteHost = (process.env.DB_HOST && process.env.DB_HOST !== 'localhost' && process.env.DB_HOST !== '127.0.0.1') || !!process.env.DATABASE_URL;
+if (process.env.NODE_ENV !== 'production' && isRemoteHost) {
+  throw new Error('Use a local DB_HOST without DATABASE_URL for development and tests.');
+}
 const enableSSL = process.env.DB_SSL === 'true' || (process.env.DB_SSL !== 'false' && isRemoteHost);
 
 const sequelizeOptions = {
   dialect: 'postgres',
-  logging: process.env.NODE_ENV === 'development' ? false : false,
+  logging: false,
   dialectOptions: enableSSL ? {
     ssl: {
       require: true,

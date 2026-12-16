@@ -42,6 +42,8 @@ const User = sequelize.define('User', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  segments: { type: DataTypes.ARRAY(DataTypes.TEXT), defaultValue: [] },
+  autoAssign: { type: DataTypes.BOOLEAN, defaultValue: false },
   isActive: {
     type: DataTypes.BOOLEAN,
     defaultValue: true,

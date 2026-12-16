@@ -7,6 +7,27 @@ const api = axios.create({
   },
 });
 
+// During local development an older API can keep serving writes until restart.
+// Prefer the main API as soon as it supports platform reports.
+if (process.env.NODE_ENV === 'development' && !process.env.REACT_APP_API_URL) {
+  let reportServer;
+  api.interceptors.request.use(async config => {
+    if (config.method !== 'get' || !/^\/leads(\/(stats|agenda|calendar|caller-activity|export))?$/.test(config.url) ||
+        (config.url !== '/leads/stats' && !config.params?.platform && config.params?.queue !== 'sheetOnly')) return config;
+    if (!reportServer) {
+      reportServer = axios.get(api.defaults.baseURL + '/health').then(async ({data}) => {
+        if (data.platformAnalytics) return api.defaults.baseURL;
+        const local = 'http://127.0.0.1:5002/api';
+        const check = await axios.get(local + '/health');
+        if (!check.data.platformAnalytics) throw new Error('Platform reports unavailable');
+        return local;
+      }).catch(error => { reportServer = undefined; throw error; });
+    }
+    config.baseURL = await reportServer;
+    return config;
+  });
+}
+
 // Request interceptor — attach token
 api.interceptors.request.use(
   (config) => {

@@ -1,0 +1,43 @@
+.ws .planner header,.ws .date-step,.ws .plan-tools,.ws .plan-days,.ws .plan-totals,.ws .planner article,.ws .planner h3,.ws .plan-time strong {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+}
+.ws .planner header {justify-content:space-between;margin-bottom:14px}
+.ws .planner h3 {margin:0}
+.ws .planner h3 svg {color:var(--color-primary-light);font-size:21px}
+.ws .planner h3 small {font-weight:500;font-size:12px}
+.ws .date-step {gap:3px}
+.ws .date-step button {display:grid;place-items:center;padding:8px;width:38px}
+.ws .date-step input[type=date] {width:160px;min-width:0;max-width:100%}
+.ws .plan-days {align-items:stretch}
+.ws .plan-days button {flex:1 1 215px;text-align:left;color:var(--text-secondary);font-size:12px;padding:13px 16px}
+.ws .plan-days button>span:first-child b {font-size:14px;margin-right:7px;color:var(--text-primary)}
+.ws .plan-totals {gap:16px;margin-top:6px}
+.ws .plan-totals b {font-size:18px;margin-right:2px;color:var(--text-primary)}
+.ws .planner button[aria-pressed=true] {border-color:var(--color-primary-light);background:var(--color-primary-subtle)}
+.ws .plan-tools {margin:14px 0 8px;gap:6px}
+.ws .plan-tools button,.ws .plan-tools select {min-height:36px;padding:7px 11px;background:transparent;font-size:13px}
+.ws .plan-tools b {margin-left:8px}
+.ws .plan-tools select {margin-left:auto}
+.ws .planner article {border-top:1px solid var(--border-color);padding:10px 0;gap:16px}
+.ws .planner article .bar {margin:0}
+.ws .planner .late {color:var(--color-danger)}
+.ws .plan-time {min-width:112px}
+.ws .planner button.plan-name {border:0;background:transparent;text-align:left;flex:1 1 140px;font-weight:700}
+.ws .planner .plan-name small {font-weight:400}
+.ws .planner .muted {padding:10px 0 0;font-size:13px}
+@media(max-width:650px){
+  .ws .plan-days button {flex-basis:125px;padding:10px}
+  .ws .plan-days button>span:first-child b {display:block}
+  .ws .plan-totals {display:grid;gap:0}
+  .ws .plan-tools select {margin-left:0}
+  .ws .planner article {gap:6px}
+  .ws .plan-tools button {min-height:42px}
+}
+.ws .demo-owner {background:var(--bg-surface);padding:12px;border-radius:12px;border:1px solid var(--border-color)}
+.ws .demo-owner select {width:100%;display:block;margin:6px 0}
+.ws .demo-owner p {margin-top:5px}
+.ws .date-shortcuts {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ws .date-shortcuts button {font-size:12px;padding:6px 12px;min-height:34px;border-radius:16px}
+.ws .planner .skeleton {height:54px}
+
+.ws .plan-time small { text-transform: capitalize; }

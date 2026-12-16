@@ -1,0 +1,32 @@
+.ws .status-control {min-width:0;flex:1;max-width:100%}
+.ws .status-control button.status-trigger,.ws .inline-status .status-control button.status-trigger {
+  background:var(--bg-input);color:var(--text-primary);font-weight:600;font-size:13px;
+  border:1px solid var(--border-color);display:flex;gap:9px;align-items:center;
+  justify-content:flex-start;width:100%;padding:10px 12px;height:44px;
+}
+.ws .status-trigger span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
+.ws .status-control i {width:9px;height:9px;border-radius:50%;flex:none}
+.ws .status-control button.status-trigger[aria-expanded=true] {border-color:var(--color-primary-light);box-shadow:0 0 0 3px var(--color-primary-glow)}
+.ws .status-pop:popover-open {
+  display:flex;flex-direction:column;position:fixed;inset:auto;margin:0;
+  padding:0;color:var(--text-primary);background:var(--bg-surface);border-radius:16px;
+  border:1px solid var(--border-color);box-shadow:0 12px 42px #0f172a30;overflow:hidden;
+}
+.ws .status-search {padding:10px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border-color)}
+.ws .status-search input:not([type=checkbox]) {background:transparent;box-shadow:none;border:0;padding:0;outline:none;min-height:30px;width:100%;font-size:14px}
+.ws .status-options {overflow:auto;overscroll-behavior:contain;padding:5px 7px 8px;min-height:0}
+.ws .status-options h4 {color:var(--text-secondary);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:12px 10px 6px;margin:0}
+.ws .status-options p {padding:12px;font-size:13px}
+.ws .status-control .status-pop button {
+  background:transparent;color:var(--text-primary);border:0;font-size:14px;display:flex;width:100%;align-items:center;
+  min-height:38px;height:auto;gap:10px;justify-content:flex-start;text-align:left;
+  padding:9px 11px;font-weight:500;line-height:1.35;white-space:normal;
+}
+.ws .status-options button span {flex:1}
+.ws .status-control .status-pop button:is(:hover,:focus-visible,[aria-pressed=true]) {background:var(--color-primary-subtle)}
+.ws .status-control .status-pop button.status-create {
+  border-radius:0;border-top:1px solid var(--border-color);font-weight:700;color:var(--color-primary-light);min-height:48px;padding-left:17px;
+}
+.ws .status-picker .status-control {margin-top:6px}
+.ws .filter-tools .status-control {max-width:225px;flex:1 1 180px}
+@media(max-width:650px){.ws .status-control .status-pop button {min-height:44px}.ws .filter-tools .status-control {max-width:none}}

@@ -1,3 +1,5 @@
+import MemberReport from '../../components/MemberReport';
+import {useWorkspace} from '../../context/Workspace';
 import React, { useState, useEffect, useCallback } from 'react';
 import { userService } from '../../services/authService';
 import Pagination from '../../components/Pagination';
@@ -13,6 +15,9 @@ import {
 } from 'react-icons/hi';
 
 const ManageUsers = () => {
+  const [member, inspect] = useState(null);
+  const {segments}=useWorkspace();
+  const [totalUsersCount,setTotal]=useState(0);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterRole, setFilterRole] = useState('');
@@ -22,23 +27,23 @@ const ManageUsers = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [formData, setFormData] = useState({
-    name: '', email: '', password: '', role: 'calling_agent', phone: '',
+    name: '', email: '', password: '', role: 'calling_agent', phone: '', segments:[], autoAssign:false,
   });
   const [saving, setSaving] = useState(false);
 
   const fetchUsers = useCallback(async () => {
     try {
-      const params = {};
+      const params = {page:currentPage,size:pageSize};
       if (filterRole) params.role = filterRole;
       if (search) params.search = search;
       const response = await userService.getAll(params);
-      setUsers(response.data.users);
+      setUsers(response.data.users);setTotal(response.data.total);
     } catch (error) {
       toast.error('Failed to fetch users');
     } finally {
       setLoading(false);
     }
-  }, [filterRole, search]);
+  }, [filterRole, search,currentPage,pageSize]);
 
   useEffect(() => {
     fetchUsers();
@@ -49,12 +54,12 @@ const ManageUsers = () => {
     setCurrentPage(1);
   }, [filterRole, search]);
 
-  const totalUsersCount = users.length;
-  const paginatedUsers = users.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const paginatedUsers = users;
 
   const openCreateModal = () => {
     setEditingUser(null);
-    setFormData({ name: '', email: '', password: '', role: 'calling_agent', phone: '' });
+    setFormData({ name: '', email: '', password: '', role: 'calling_agent', phone: '', segments:[], autoAssign:false });
     setShowModal(true);
   };
 
@@ -65,7 +70,7 @@ const ManageUsers = () => {
       email: user.email,
       password: '',
       role: user.role,
-      phone: user.phone || '',
+      phone: user.phone || '', segments:user.segments||[],autoAssign:user.autoAssign,
     });
     setShowModal(true);
   };
@@ -155,10 +160,10 @@ const ManageUsers = () => {
     <div>
       <div className="page-header">
         <h1>Team & User Management</h1>
-        <p>Provision agent credentials, configure roles, and monitor workforce status</p>
+        <p>Select a team member to view their activity and lead performance.</p>
       </div>
 
-      <div className="table-wrapper">
+      <div className="table-wrapper team-roster">
         <div className="table-header">
           <h2>Registered Agents ({users.length})</h2>
           <div className="table-actions">
@@ -215,7 +220,7 @@ const ManageUsers = () => {
               </thead>
               <tbody>
                 {paginatedUsers.map((u) => (
-                  <tr key={u.id}>
+                  <tr key={u.id} className="member-row" onClick={()=>inspect(u)}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div style={{
@@ -239,7 +244,7 @@ const ManageUsers = () => {
                           {getUserInitials(u.name)}
                         </div>
                         <div>
-                          <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{u.name}</div>
+                          <button className="member-name" aria-label={'View analytics for '+u.name} onClick={e=>{e.stopPropagation();inspect(u);}}>{u.name} ↗</button>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>ID #{u.id}</div>
                         </div>
                       </div>
@@ -260,7 +265,7 @@ const ManageUsers = () => {
                       ) : '—'}
                     </td>
                     <td>{getStatusBadge(u.isActive)}</td>
-                    <td>
+                    <td onClick={e=>e.stopPropagation()}>
                       {u.role !== 'admin' && (
                         <div className="inline-actions">
                           <button
@@ -303,13 +308,14 @@ const ManageUsers = () => {
         )}
       </div>
 
+      {member && <MemberReport member={member} close={()=>inspect(null)} />}
       {/* Create/Edit Modal */}
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>{editingUser ? 'Edit Agent Profile' : 'Create New Agent Account'}</h2>
-              <button className="modal-close" onClick={() => setShowModal(false)}>
+              <button aria-label="Close agent form" className="modal-close" onClick={() => setShowModal(false)}>
                 <HiOutlineX />
               </button>
             </div>
@@ -362,7 +368,7 @@ const ManageUsers = () => {
                     >
                       <option value="calling_agent">Calling Agent</option>
                       <option value="demo_agent">Demo Specialist</option>
-                      <option value="admin">Administrator</option>
+
                     </select>
                   </div>
 
@@ -377,6 +383,9 @@ const ManageUsers = () => {
                     />
                   </div>
                 </div>
+                <div className="form-group"><label>Allowed segments · leave blank for all</label>
+                <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>{segments.map(({key:k,label})=><label key={k}><input type="checkbox" checked={formData.segments.includes(k)} onChange={e=>setFormData({...formData,segments:e.target.checked?[...formData.segments,k]:formData.segments.filter(s=>s!==k)})}/> {label}</label>)}</div>
+                <label><input type="checkbox" checked={!!formData.autoAssign} onChange={e=>setFormData({...formData,autoAssign:e.target.checked})}/> Include in round-robin</label></div>
               </div>
 
               <div className="modal-footer">

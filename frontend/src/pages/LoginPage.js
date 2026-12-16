@@ -14,11 +14,17 @@ import {
   HiOutlineMoon,
 } from 'react-icons/hi';
 
+const localPreview = process.env.NODE_ENV === 'development'
+  && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  && (!process.env.REACT_APP_API_URL || /^https?:\/\/(localhost|127\.0\.0\.1):5001\/api\/?$/.test(process.env.REACT_APP_API_URL));
+const localEmail = localPreview ? 'admin@local.test' : '';
+const localPassword = localPreview ? 'Admin@123' : '';
+
 const LoginPage = () => {
   const { login } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [email, setEmail] = useState('medkit@gmail.com');
-  const [password, setPassword] = useState('Medkit@123');
+  const [email, setEmail] = useState(localEmail);
+  const [password, setPassword] = useState(localPassword);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,7 +35,7 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      await login(email, password);
+      await login(email.trim(), password);
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password. Please verify credentials.');
     } finally {
@@ -78,7 +84,7 @@ const LoginPage = () => {
               <HiOutlineSparkles />
             </div>
             <h1 className="login-title">LeadFlow</h1>
-            <p className="login-subtitle">Enterprise Agent & Doctor Lead Management System</p>
+            <p className="login-subtitle">Lead management for healthcare teams</p>
           </div>
 
           {error && (
@@ -88,21 +94,23 @@ const LoginPage = () => {
             </div>
           )}
 
-          {/* Quick Credential Fillers for Convenience */}
+          {localPreview && (
           <div className="login-demo-helper">
             <span className="helper-label">Quick autofill:</span>
             <div className="helper-chips">
               <button
                 type="button"
                 className="helper-chip active-chip"
-                onClick={() => fillCredentials('medkit@gmail.com', 'Medkit@123')}
+                onClick={() => fillCredentials(localEmail, localPassword)}
                 title="Autofill Admin Credentials"
               >
-                👑 Admin
+                Local Admin
               </button>
+              {['caller1','demo1'].map(name=><button type="button" className="helper-chip" key={name} onClick={()=>fillCredentials(name+'@local.test',localPassword)}>{name==='caller1'?'Caller':'Demo'}</button>)}
             </div>
           </div>
 
+          )}
           <form onSubmit={handleSubmit} className="login-form">
             <div className="form-group">
               <label htmlFor="login-email">Email Address</label>

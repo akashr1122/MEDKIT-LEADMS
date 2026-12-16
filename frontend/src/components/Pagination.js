@@ -1,4 +1,5 @@
 import React from 'react';
+import './Pagination.css';
 import {
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
@@ -45,23 +46,15 @@ const Pagination = ({
 
   return (
     <div className="pagination-container">
-      {/* Left info: item range count */}
-      <div className="pagination-info">
-        <span>Showing </span>
-        <strong className="pagination-num">{startItem}</strong>
-        <span> to </span>
-        <strong className="pagination-num">{endItem}</strong>
-        <span> of </span>
-        <strong className="pagination-num">{totalItems}</strong>
-        <span> {itemLabel}</span>
+      <div className="pagination-info" role="status">
+        <strong>{startItem}–{endItem}</strong> of <strong>{totalItems}</strong> {itemLabel}
       </div>
-
-      {/* Right controls: page size selector & pagination navigation buttons */}
       <div className="pagination-controls">
-        {onPageSizeChange && (
+        {onPageSizeChange && pageSizeOptions.length > 1 && (
           <div className="pagination-size-selector">
-            <span className="pagination-size-label">Rows per page:</span>
+            <span>Rows per page</span>
             <select
+              aria-label="Rows per page"
               className="pagination-select"
               value={pageSize}
               onChange={(e) => {
@@ -78,8 +71,8 @@ const Pagination = ({
           </div>
         )}
 
-        <div className="pagination-nav">
-          {/* Jump to First Page */}
+        <div className="pagination-nav" role="navigation" aria-label={itemLabel + ' pagination'}>
+          {totalPages > 2 && (
           <button
             type="button"
             className="pagination-btn pagination-btn-nav"
@@ -91,7 +84,7 @@ const Pagination = ({
             <HiOutlineChevronDoubleLeft />
           </button>
 
-          {/* Previous Page */}
+          )}
           <button
             type="button"
             className="pagination-btn pagination-btn-nav"
@@ -109,7 +102,7 @@ const Pagination = ({
               if (p === '...') {
                 return (
                   <span key={`ellipsis-${idx}`} className="pagination-ellipsis">
-                    •••
+                    …
                   </span>
                 );
               }
@@ -129,7 +122,7 @@ const Pagination = ({
             })}
           </div>
 
-          {/* Next Page */}
+          <span className="pagination-position">Page {currentPage} of {totalPages}</span>
           <button
             type="button"
             className="pagination-btn pagination-btn-nav"
@@ -141,7 +134,7 @@ const Pagination = ({
             <HiOutlineChevronRight />
           </button>
 
-          {/* Jump to Last Page */}
+          {totalPages > 2 && (
           <button
             type="button"
             className="pagination-btn pagination-btn-nav"
@@ -152,6 +145,7 @@ const Pagination = ({
           >
             <HiOutlineChevronDoubleRight />
           </button>
+          )}
         </div>
       </div>
     </div>

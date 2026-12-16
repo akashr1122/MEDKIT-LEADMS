@@ -24,13 +24,15 @@ const getAll = async (req, res) => {
       ];
     }
 
-    const users = await User.findAll({
+    const size=Math.min(100,Math.max(1,Number(req.query.size)||25))
+    const {rows:users,count:total} = await User.findAndCountAll({
+      limit:size,offset:Math.max(0,(Number(req.query.page)||1)-1)*size,
       where,
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC'],['id','DESC']],
       attributes: { exclude: ['password'] },
     });
 
-    res.json({ users });
+    res.json({ users,total });
   } catch (error) {
     console.error('Get users error:', error);
     res.status(500).json({ message: 'Internal server error.' });
@@ -59,6 +61,7 @@ const create = async (req, res) => {
     }
 
     const user = await User.create({
+      segments:req.body.segments, autoAssign:req.body.autoAssign,
       name,
       email: email.toLowerCase(),
       password,
@@ -104,6 +107,7 @@ const update = async (req, res) => {
     }
 
     await user.update({
+      segments:req.body.segments, autoAssign:req.body.autoAssign,
       name: name || user.name,
       email: email ? email.toLowerCase() : user.email,
       ...(password && { password }),

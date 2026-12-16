@@ -1,0 +1,45 @@
+.ws .daily-calls {container:activity / inline-size;margin-block:16px 24px;}
+.daily-calls header,.daily-calls .activity-controls,.daily-calls .periods,.daily-calls .activity-dates {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.ws .daily-calls h3 {margin:0;}
+.daily-calls header {justify-content:space-between;margin-bottom:14px;}
+.daily-calls header span {font-size:13px;color:var(--text-secondary);}
+.daily-calls .periods {margin-right:auto;gap:4px;}
+.ws .daily-calls .periods button {font-size:13px;padding:8px 11px;min-height:40px;}
+.ws .daily-calls button[aria-pressed=true] {background:var(--color-primary);border-color:var(--color-primary);color:white;font-weight:700;}
+.ws .daily-calls select {width:auto;max-width:100%;min-width:0;min-height:40px;}
+.daily-calls .activity-dates {margin-top:12px;}
+.daily-calls table {border-collapse:collapse;width:100%;margin:16px 0 12px;font-size:14px;font-variant-numeric:tabular-nums;}
+.daily-calls :is(th,td) {padding:13px 9px;text-align:right;border-bottom:1px solid var(--border-color);}
+.daily-calls th:first-child {text-align:left;overflow-wrap:anywhere;max-width:200px;}
+.daily-calls thead {font-size:12px;color:var(--text-secondary);background:var(--bg-input);}
+.daily-calls tfoot {background:color-mix(in srgb,var(--color-primary) 8%,var(--bg-surface));font-weight:700;}
+.ws .daily-calls small {display:block;line-height:1.55;}
+@container activity (max-width:740px) {
+  .daily-calls table,.daily-calls tbody,.daily-calls tfoot {display:block;}
+  .daily-calls thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;}
+  .daily-calls tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border-color);border-radius:12px;margin-bottom:10px;}
+  .daily-calls th:first-child {grid-column:1/-1;max-width:none;padding:10px;}
+  .daily-calls td {text-align:left;font-size:17px;font-weight:700;border:none;padding:9px;}
+  .daily-calls td::before {content:attr(data-label);display:block;font-size:12px;font-weight:500;color:var(--text-secondary);margin-bottom:4px;}
+  .ws .daily-calls .periods button,.ws .daily-calls select {min-height:44px;flex:auto;}
+  .daily-calls .periods {width:100%;}
+}
+@container activity (max-width:425px) {
+  .daily-calls tr {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ws .daily-calls select,.daily-calls .activity-dates label {width:100%;}
+  .ws .daily-calls .periods button {padding-inline:7px;}
+}
+.member-row {cursor:pointer;}
+.member-name {text-align:left;font:inherit;font-weight:700;color:var(--color-primary);background:none;border:0;padding:0;cursor:pointer;}
+.member-name:hover {text-decoration:underline;}
+body:has(.member-report[open]) {overflow-y:hidden;}
+dialog.member-report {padding:0;margin:auto;width:min(960px,96vw);max-height:92dvh;border:none;border-radius:20px;background:var(--bg-surface);color:var(--text-primary);overscroll-behavior:contain;}
+dialog.member-report:not([open]) {display:none;}
+.member-report::backdrop {background:rgba(15,23,42,.48);}
+.member-report > div {padding:clamp(12px,2vw,24px);}
+.member-report .bar {justify-content:space-between;}
+.member-report .bar:first-child {position:sticky;top:0;background:var(--bg-surface);padding-block:8px;z-index:2;}
+.member-report h2 {overflow-wrap:anywhere;flex:1;min-width:0;}
+.member-report .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;}

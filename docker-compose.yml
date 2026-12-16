@@ -1,0 +1,14 @@
+services:
+  leadms-db:
+    image: postgres:16
+    container_name: medkit-leadms-db
+    environment:
+      POSTGRES_USER: leadms
+      POSTGRES_PASSWORD: leadms
+      POSTGRES_DB: medkit_leadms
+    ports:
+      - "127.0.0.1:5433:5432"     # 5433 so it does not clash with any other Postgres on the machine
+    volumes:
+      - leadms_pgdata:/var/lib/postgresql/data
+volumes:
+  leadms_pgdata:

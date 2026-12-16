@@ -62,16 +62,17 @@ const Lead = sequelize.define('Lead', {
     type: DataTypes.STRING,
     defaultValue: 'Pending',
   },
+  segment: { type: DataTypes.STRING, defaultValue: 'clinic' },
+  customFields: { type: DataTypes.JSONB, defaultValue: {} },
+  phoneNormalized:DataTypes.STRING, alternatePhone:DataTypes.STRING,state:DataTypes.STRING,
+  priority:DataTypes.STRING,tags:DataTypes.ARRAY(DataTypes.TEXT),lostReason:DataTypes.TEXT,
+  externalSource:DataTypes.STRING,externalId:DataTypes.STRING,lastActivityAt:DataTypes.DATE,
+  nextFollowUpAt:DataTypes.DATE,wonAt:DataTypes.DATE,lostAt:DataTypes.DATE,
+  firstCalledAt:DataTypes.DATE,bookedAt:DataTypes.DATE,
+  callStatusId: DataTypes.INTEGER,
+  demoStatusId: DataTypes.INTEGER,
   demoStatus: {
-    type: DataTypes.ENUM(
-      'Not Started',
-      'Demo Scheduled',
-      'Demo Completed',
-      'Demo Cancelled',
-      'Doctor Interested',
-      'Doctor Not Interested',
-      'Sale Completed'
-    ),
+    type: DataTypes.STRING,
     defaultValue: 'Not Started',
   },
   notes: {

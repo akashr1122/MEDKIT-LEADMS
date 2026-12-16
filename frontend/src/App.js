@@ -1,7 +1,10 @@
+import Settings from './pages/admin/Settings';
+import Workspace from './context/Workspace';
+import Statuses from './pages/admin/Statuses';
 import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -51,17 +54,32 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 // Layout wrapper with responsive sidebar & top header
 const AppLayout = ({ children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const desktop = window.matchMedia('(min-width: 1025px)');
+    const close = () => setMobileOpen(false);
+    const escape = e => { if (e.key === 'Escape') close(); };
+    const toggle = document.querySelector('.mobile-menu-btn');
+    document.querySelector('.sidebar-close-btn')?.focus();
+    desktop.addEventListener('change', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      desktop.removeEventListener('change', close);
+      document.removeEventListener('keydown', escape);
+      toggle?.focus({preventScroll:true});
+    };
+  }, [mobileOpen]);
 
   return (
-    <div className="app-layout">
+    <Workspace><div className="app-layout">
       <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-      <div className="main-wrapper">
-        <Header onToggleSidebar={() => setMobileOpen(!mobileOpen)} />
+      <div className="main-wrapper" inert={mobileOpen}>
+        <Header mobileOpen={mobileOpen} onToggleSidebar={() => setMobileOpen(!mobileOpen)} />
         <main className="main-content">
           {children}
         </main>
       </div>
-    </div>
+    </div></Workspace>
   );
 };
 
@@ -139,6 +157,16 @@ function App() {
             <Route path="/admin/leads" element={
               <ProtectedRoute allowedRoles={['admin']}>
                 <AppLayout><ManageLeads /></AppLayout>
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/statuses" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AppLayout><Statuses /></AppLayout>
+              </ProtectedRoute>
+            } />
+            <Route path="/admin/settings" element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AppLayout><Settings /></AppLayout>
               </ProtectedRoute>
             } />
             <Route path="/admin/sync" element={

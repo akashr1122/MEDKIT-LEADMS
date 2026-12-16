@@ -1,3 +1,4 @@
+import SheetSources, {AutoSync} from '../../components/SheetSources';
 import React, { useState, useEffect } from 'react';
 import { leadService } from '../../services/authService';
 import { toast } from 'react-toastify';
@@ -82,6 +83,7 @@ const SAMPLE_LEADS = [
 ];
 
 const SyncSheet = () => {
+  const [mixed, setMixed] = useState(null);
   const [sheetUrl, setSheetUrl] = useState('');
   const [savedUrl, setSavedUrl] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
@@ -90,36 +92,25 @@ const SyncSheet = () => {
   const [results, setResults] = useState(null);
   const [showSamplePreview, setShowSamplePreview] = useState(false);
 
-  // Auto-load saved sheet configuration on mount
+  const applyConfig = data => {
+    setMixed(data);
+    setSavedUrl(data.sheetUrl || '');
+    setLastSyncedAt(data.lastSyncedAt || null);
+    setResults(data.lastStats || null);
+  };
   useEffect(() => {
-    // 1. Instant populate from browser localStorage
-    const cachedUrl = localStorage.getItem('saved_sheet_url');
-    if (cachedUrl) {
-      setSheetUrl(cachedUrl);
-      setSavedUrl(cachedUrl);
-    }
-
-    // 2. Fetch ground-truth persisted config from PostgreSQL database
-    const loadConfig = async () => {
+    let live=true;
+    const load = async initial => {
       try {
-        const res = await leadService.getSheetConfig();
-        if (res.data?.sheetUrl) {
-          setSheetUrl(res.data.sheetUrl);
-          setSavedUrl(res.data.sheetUrl);
-          localStorage.setItem('saved_sheet_url', res.data.sheetUrl);
-        }
-        if (res.data?.lastSyncedAt) {
-          setLastSyncedAt(res.data.lastSyncedAt);
-        }
-        if (res.data?.lastStats) {
-          setResults(res.data.lastStats);
-        }
-      } catch (err) {
-        console.log('Notice: Could not load sheet config:', err.message);
-      }
+        const {data} = await leadService.getSheetConfig();
+        if (!live) return;
+        if(initial) setSheetUrl(data.sheetUrl || '');
+        applyConfig(data);
+      } catch { if(initial && live) toast.error('Could not load mixed sheet'); }
     };
-
-    loadConfig();
+    load(true);
+    const timer=setInterval(()=>load(false),15000);
+    return ()=>{live=false;clearInterval(timer);};
   }, []);
 
   const formatSyncedDate = (isoStr) => {
@@ -127,7 +118,7 @@ const SyncSheet = () => {
     try {
       const d = new Date(isoStr);
       return d.toLocaleString('en-US', {
-        day: 'numeric',
+        timeZone:'Asia/Kolkata', day: 'numeric',
         month: 'short',
         year: 'numeric',
         hour: 'numeric',
@@ -141,7 +132,7 @@ const SyncSheet = () => {
 
   // Download sample CSV template
   const handleDownloadSampleCsv = () => {
-    const headers = ['Doctor Name', 'Clinic Name', 'Phone', 'Email', 'City', 'Address', 'Specialization', 'Source', 'Need for Clinic', 'Demo Time'];
+    const headers = ['Doctor Name', 'Clinic Name', 'Phone', 'Email', 'City', 'Address', 'Specialization', 'Source', 'Need for Clinic', 'Demo Time','Segment'];
     const rows = SAMPLE_LEADS.map(lead => [
       `"${lead.doctorName}"`,
       `"${lead.clinicName}"`,
@@ -152,7 +143,7 @@ const SyncSheet = () => {
       `"${lead.specialization}"`,
       `"${lead.source}"`,
       `"${lead.needForClinic.replace(/"/g, '""')}"`,
-      `"${lead.demoTime}"`
+      `"${lead.demoTime}"`, "clinic"
     ]);
 
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -170,7 +161,7 @@ const SyncSheet = () => {
 
   // Copy sample column headers
   const handleCopyHeaders = () => {
-    const headersText = 'Doctor Name\tClinic Name\tPhone\tEmail\tCity\tAddress\tSpecialization\tSource\tNeed for Clinic\tDemo Time';
+    const headersText = 'Doctor Name\tClinic Name\tPhone\tEmail\tCity\tAddress\tSpecialization\tSource\tNeed for Clinic\tDemo Time\tSegment';
     navigator.clipboard.writeText(headersText).then(() => {
       toast.success('All 10 column headers copied! Paste directly into row 1 of Google Sheets.');
     }).catch(() => {
@@ -186,9 +177,8 @@ const SyncSheet = () => {
     }
     setSavingUrl(true);
     try {
-      await leadService.saveSheetUrl(sheetUrl.trim());
-      setSavedUrl(sheetUrl.trim());
-      localStorage.setItem('saved_sheet_url', sheetUrl.trim());
+      const {data}=await leadService.saveSheetUrl(sheetUrl.trim());
+      applyConfig(data);
       toast.success('Google Sheet link saved! It will load automatically every time.');
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to save sheet URL');
@@ -211,12 +201,7 @@ const SyncSheet = () => {
 
     try {
       const response = await leadService.syncSheet(sheetUrl.trim());
-      setResults(response.data.results);
-      setSavedUrl(sheetUrl.trim());
-      localStorage.setItem('saved_sheet_url', sheetUrl.trim());
-      if (response.data.lastSyncedAt) {
-        setLastSyncedAt(response.data.lastSyncedAt);
-      }
+      applyConfig(response.data);
       toast.success(response.data.message || 'Sheet synced and link saved successfully!');
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to sync Google Sheet');
@@ -226,13 +211,12 @@ const SyncSheet = () => {
   };
 
   return (
-    <div style={{ maxWidth: 840 }}>
-      <div className="page-header">
-        <h1>Google Sheet Ingestion</h1>
-        <p>Sync inbound doctor leads instantly from your shared Google Sheets pipeline</p>
-      </div>
-
-      {/* Active Saved Link Status Badge */}
+    <>
+      <SheetSources />
+      <details className="sheet-mixed" style={{maxWidth:840}}>
+        <summary>Mixed-segment sheet &amp; CSV template{savedUrl?' · Connected':''}</summary>
+      {mixed?.id && <AutoSync item={mixed} update={applyConfig} disabled={savingUrl || syncing}/>}
+      <p style={{marginBottom:16}}>Use a Segment column with website, clinic, pharmacy, laboratory or radiology. Both clinic and hospital rows go to Clinic &amp; Hospital. Empty cells use the default in Settings.</p>
       {savedUrl && (
         <div style={{
           background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
@@ -534,7 +518,7 @@ const SyncSheet = () => {
           )}
         </div>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 20 }}>
-          Standard sharing/edit links or Published CSV links are supported. Once saved, this link is retained for instant future syncs.
+          Standard sharing/edit links or Published CSV links are supported. Saved tabs sync every minute unless paused. The first check imports existing rows.
         </p>
 
         <form onSubmit={handleSync}>
@@ -546,14 +530,14 @@ const SyncSheet = () => {
               value={sheetUrl}
               onChange={(e) => setSheetUrl(e.target.value)}
               required
-              style={{ flex: '1 1 320px', minWidth: 260 }}
+              style={{ flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}
             />
             <button
               type="button"
               className="btn btn-ghost"
               onClick={handleSaveOnly}
               disabled={savingUrl || syncing || !sheetUrl.trim()}
-              title="Save link without executing sync"
+              title="Save mixed sheet link"
               style={{ padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <HiOutlineBookmark />
@@ -620,7 +604,8 @@ const SyncSheet = () => {
           </div>
         )}
       </div>
-    </div>
+      </details>
+    </>
   );
 };
 

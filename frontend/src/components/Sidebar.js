@@ -1,3 +1,4 @@
+import {useWorkspace} from '../context/Workspace';
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -29,7 +30,8 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     navigate('/login');
   };
 
-  const isActive = (path) => location.pathname === path;
+  const {segments,base}=useWorkspace()
+  const isActive = path => path.includes('?') ? location.pathname+location.search===path : location.pathname===path&&!location.search.includes('segment=');
 
   const getInitials = (name) => {
     if (!name) return '?';
@@ -56,8 +58,10 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
       section: 'MANAGEMENT',
       items: [
         { path: '/admin/leads', icon: <HiOutlineClipboardList />, label: 'All Leads' },
+        { path: '/admin/statuses', icon: <HiOutlineClipboardList />, label: 'Lead Statuses' },
         { path: '/admin/users', icon: <HiOutlineUsers />, label: 'Team & Agents' },
         { path: '/admin/sync', icon: <HiOutlineRefresh />, label: 'Google Sheets Sync' },
+        { path: '/admin/settings', icon: <HiOutlineShieldCheck />, label: 'Settings' },
       ],
     },
   ];
@@ -66,7 +70,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     {
       section: 'AGENT WORKSPACE',
       items: [
-        { path: '/calling/dashboard', icon: <HiOutlinePhone />, label: 'Assigned Leads' },
+        { path: '/calling/dashboard', icon: <HiOutlinePhone />, label: 'Today' },
       ],
     },
   ];
@@ -75,7 +79,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     {
       section: 'DEMO PIPELINE',
       items: [
-        { path: '/demo/dashboard', icon: <HiOutlineDesktopComputer />, label: 'Product Demos' },
+        { path: '/demo/dashboard', icon: <HiOutlineDesktopComputer />, label: 'My Demos' },
       ],
     },
   ];
@@ -89,7 +93,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     }
   };
 
-  const navSections = getNavSections();
+  const navSections = [...getNavSections(),{section:'SEGMENTS',items:segments.filter(s=>s.enabled).map(s=>({path:base+'?segment='+s.key,label:s.label,icon:s.key==='website'?'🔥':<HiOutlineClipboardList/>,badge:String(s.key==='website'?s.untouched||0:s.total||0),hot:s.key==='website'}))}];
 
   return (
     <>
@@ -98,7 +102,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         <div className="sidebar-overlay" onClick={() => setMobileOpen && setMobileOpen(false)} />
       )}
 
-      <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
+      <aside id="main-navigation" className={`sidebar ${mobileOpen ? 'open' : ''}`}>
         {/* Brand Logo Header */}
         <div className="sidebar-brand">
           <div className="brand-logo-wrapper">
@@ -112,7 +116,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           </div>
           {mobileOpen && (
             <button
-              className="sidebar-close-btn"
+              aria-label="Close navigation" className="sidebar-close-btn"
               onClick={() => setMobileOpen && setMobileOpen(false)}
             >
               <HiOutlineX />
@@ -148,7 +152,7 @@ const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                   >
                     <span className="sidebar-link-icon">{link.icon}</span>
                     <span className="sidebar-link-label">{link.label}</span>
-                    {link.badge && <span className="sidebar-pill">{link.badge}</span>}
+                    {link.badge && <span className="sidebar-pill" style={link.hot?{color:"white",background:"#dc2626"}:undefined}>{link.badge}</span>}
                   </button>
                 );
               })}

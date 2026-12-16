@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { leadService } from '../services/authService';
+import {useWorkspace,fmt} from '../context/Workspace';
 import {
   HiOutlineBell,
   HiOutlineRefresh,
@@ -17,34 +17,15 @@ import {
   HiOutlineMoon,
 } from 'react-icons/hi';
 
-const Header = ({ onToggleSidebar }) => {
+const Header = ({ onToggleSidebar, mobileOpen }) => {
   const { user } = useAuth();
-  const { theme, toggleTheme, isDark } = useTheme();
+  const { toggleTheme, isDark } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState([
-    {
-      id: 'welcome',
-      title: 'Workspace Active',
-      message: 'LeadFlow enterprise management environment initialized.',
-      time: 'Just now',
-      read: false,
-      type: 'info',
-      path: user?.role === 'admin' ? '/admin/dashboard' : user?.role === 'calling_agent' ? '/calling/dashboard' : '/demo/dashboard',
-    },
-    {
-      id: 'sync-ready',
-      title: 'Google Sheet Sync',
-      message: 'Automated CSV sync pipeline is ready for lead ingestion.',
-      time: '10m ago',
-      read: false,
-      type: 'sync',
-      path: '/admin/sync',
-    },
-  ]);
-
+  const {reminders,events,base}=useWorkspace()
+  const [notifications,setNotifications]=useState([])
   const dropdownRef = useRef(null);
 
   // Close dropdown on outside click
@@ -58,58 +39,16 @@ const Header = ({ onToggleSidebar }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch dynamic lead alerts on mount
   useEffect(() => {
-    const fetchLeadAlerts = async () => {
-      try {
-        if (user?.role === 'admin') {
-          const res = await leadService.getStats();
-          const stats = res.data.stats;
-          if (stats?.newLeads > 0) {
-            setNotifications(prev => {
-              if (prev.some(n => n.id === 'new-leads-alert')) return prev;
-              return [
-                {
-                  id: 'new-leads-alert',
-                  title: 'New Leads Ingested',
-                  message: `${stats.newLeads} doctor lead(s) require calling agent assignment.`,
-                  time: '5m ago',
-                  read: false,
-                  type: 'lead',
-                  path: '/admin/leads',
-                },
-                ...prev,
-              ];
-            });
-          }
-          if (stats?.saleCompleted > 0) {
-            setNotifications(prev => {
-              if (prev.some(n => n.id === 'sales-alert')) return prev;
-              return [
-                {
-                  id: 'sales-alert',
-                  title: 'Sales Won',
-                  message: `${stats.saleCompleted} deal(s) successfully converted to client!`,
-                  time: '1h ago',
-                  read: false,
-                  type: 'sale',
-                  path: '/admin/dashboard',
-                },
-                ...prev,
-              ];
-            });
-          }
-        }
-      } catch (err) {
-        // Silently handle if unauthenticated/offline
-      }
-    };
-
-    fetchLeadAlerts();
-  }, [user]);
-
+    setNotifications(prev => [
+      ...reminders.map(f => ({ id: 'f' + f.id + ':' + f.dueAt, title: f.type + ' · ' + f.name,
+        message: 'Follow-up due', time: fmt(f.dueAt), path: base + '?tab=followUps&lead=' + f.leadId })),
+      ...events.map(e => ({ id: 'a' + e.id, title: e.name, message: e.type.replaceAll('_',' '),
+        time: e.scheduledAt ? fmt(e.scheduledAt) : '',
+        path: base + (e.scheduledAt ? '?tab=demos&lead=' : '?lead=') + e.leadId })),
+    ].map(item => ({ ...item, read: prev.find(p => p.id === item.id)?.read })));
+  }, [reminders, events, base]);
   const unreadCount = notifications.filter(n => !n.read).length;
-
   const markAllAsRead = () => {
     setNotifications(notifications.map(n => ({ ...n, read: true })));
   };
@@ -133,12 +72,14 @@ const Header = ({ onToggleSidebar }) => {
         return { title: 'Executive Dashboard', subtitle: 'Pipeline performance & key agent metrics' };
       case '/admin/leads':
         return { title: 'Lead Management', subtitle: 'Track, assign and filter all inbound leads' };
+      case '/admin/statuses': return {title:'Lead statuses'};
+      case '/admin/settings': return {title:'Settings'};
       case '/admin/users':
         return { title: 'User Management', subtitle: 'Configure calling and demo agent access' };
       case '/admin/sync':
         return { title: 'Google Sheet Sync', subtitle: 'Real-time CSV automated lead ingestion' };
       case '/calling/dashboard':
-        return { title: 'Calling Workspace', subtitle: 'Manage your assigned doctor outreach leads' };
+        return { title: 'Calling Workspace', subtitle: 'Manage your assigned leads and follow-ups' };
       case '/demo/dashboard':
         return { title: 'Demo Pipeline', subtitle: 'Schedule, conduct and close product demos' };
       default:
@@ -187,7 +128,7 @@ const Header = ({ onToggleSidebar }) => {
         <button
           className="mobile-menu-btn"
           onClick={onToggleSidebar}
-          aria-label="Toggle navigation menu"
+          aria-label="Toggle navigation menu" aria-expanded={mobileOpen} aria-controls="main-navigation"
         >
           <HiOutlineMenu />
         </button>

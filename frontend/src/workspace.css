@@ -1,0 +1,530 @@
+.ws {
+  color: var(--text-primary);
+  font-size: 14px;
+  min-width: 0;
+}
+.ws .bar,
+.ws .pair,
+.ws .tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.ws .bar h2,
+.ws .bar h3 {
+  margin-right: auto;
+}
+.ws .pair > * {
+  flex: 1;
+  min-width: 145px;
+}
+.ws .panel,
+.ws .drawer {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+.ws .scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.ws button:not(.btn),
+.ws input:not([type='checkbox']),
+.ws select,
+.ws textarea,
+.ws a.action {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font: inherit;
+  min-height: 42px;
+  max-width: 100%;
+}
+.ws label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ws label > :is(input:not([type='checkbox']), select, textarea) {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+}
+.ws input[type='checkbox'] {
+  accent-color: var(--color-primary);
+}
+.ws button {
+  cursor: pointer;
+}
+.ws button:hover,
+.ws button.selected {
+  border-color: var(--color-primary-light);
+  color: var(--color-primary-light);
+  background: var(--color-primary-subtle);
+}
+.ws button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ws .shade {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: #0f172a72;
+  display: flex;
+  justify-content: flex-end;
+}
+.ws .drawer {
+  width: min(560px, 100vw);
+  height: 100%;
+  border-radius: 16px 0 0 16px;
+  overflow: auto;
+  padding: 24px;
+}
+.ws .drawer > * {
+  margin-bottom: 16px;
+}
+.ws .data-table td {
+  white-space: nowrap;
+}
+.ws tr[draggable] {
+  cursor: grab;
+}
+.ws small,
+.ws .muted {
+  color: var(--text-secondary);
+  display: block;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .ws .drawer {
+    width: 100%;
+    padding: 16px;
+    border-radius: 0;
+  }
+  .ws button {
+    min-height: 44px;
+  }
+  .ws .bar {
+    gap: 8px;
+  }
+}
+.ws .metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.ws .metrics > * {
+  margin: 0;
+  text-align: left;
+  background: var(--bg-surface);
+  padding: 16px;
+}
+.ws .metrics strong {
+  display: block;
+  color: var(--color-primary-light);
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  margin-top: 6px;
+}
+.ws h3 {
+  font-size: 16px;
+  margin-bottom: 12px;
+}
+.ws .urgent {
+  border-color: #ef444499;
+  color: #ef4444;
+  background: var(--color-danger-subtle);
+}
+.ws .skeleton {
+  height: 180px;
+  border-radius: 16px;
+  background: linear-gradient(
+    110deg,
+    var(--bg-subtle),
+    var(--bg-surface),
+    var(--bg-subtle)
+  );
+  background-size: 200% 100%;
+  animation: pulseWs 1.4s infinite;
+}
+@keyframes pulseWs {
+  to {
+    background-position: -200% 0;
+  }
+}
+.ws .pair {
+  align-items: stretch;
+}
+.ws .tabs {
+  gap: 6px;
+}
+.ws .tabs button {
+  font-size: 13px;
+}
+.ws .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid currentColor;
+  padding: 4px 9px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ws .board {
+  display: flex;
+  overflow: auto;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 15px;
+}
+.ws .lane {
+  flex: none;
+  width: 266px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  min-height: 200px;
+  border-top: 3px solid var(--color-primary);
+}
+.ws .lane button.cardLead {
+  width: 100%;
+  background: var(--bg-surface);
+  text-align: left;
+  margin-top: 10px;
+  line-height: 1.7;
+  cursor: grab;
+}
+.ws .timeline {
+  padding: 0 0 20px 16px;
+  border-left: 2px solid var(--border-color);
+  overflow-wrap: anywhere;
+}
+.ws .timeline b {
+  text-transform: capitalize;
+}
+.ws .data-table tr[data-lead] {
+  cursor: pointer;
+}
+.ws .data-table tr[data-hot='true'] {
+  background: var(--color-danger-subtle);
+}
+.ws .drawer .bar {
+  gap: 8px;
+}
+.ws .drawer .panel {
+  padding: 14px;
+}
+.ws a {
+  color: var(--color-primary-light);
+  text-decoration: none;
+}
+.ws .drawer form > * {
+  margin-bottom: 14px;
+}
+.ws .drawer textarea {
+  min-height: 78px;
+}
+.ws .drawer .pair > * {
+  min-width: 165px;
+}
+.ws .drawer h2 {
+  overflow-wrap: anywhere;
+}
+.ws .drawer nav {
+  position: sticky;
+  top: -24px;
+  padding: 10px 0;
+  background: var(--bg-surface);
+  z-index: 2;
+}
+.ws .lane h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+}
+.ws .lane .bar {
+  margin: 10px 0 0;
+}
+.ws .panel h3 {
+  overflow-wrap: anywhere;
+}
+.ws .data-table td small {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.login-demo-helper,
+.helper-chips {
+  flex-wrap: wrap;
+}
+.ws button.btn-primary:hover {
+  color: white;
+  background: var(--color-primary-dark);
+}
+.ws .drawer input[type='color'] {
+  padding: 4px;
+}
+.ws .drawer select[multiple] {
+  min-height: 115px;
+}
+.ws .drawer .tabs {
+  row-gap: 8px;
+}
+.ws .drawer .tabs button {
+  min-height: 42px;
+}
+.ws .drawer label {
+  line-height: 1.7;
+}
+.ws .bar input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.ws .drawer a,
+.ws .bar a {
+  padding: 10px 0;
+}
+.ws button:focus-visible,
+.ws a:focus-visible {
+  outline: 2px solid var(--color-primary-light);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .ws .bar select {
+    max-width: 100%;
+  }
+  .ws .panel {
+    padding: 12px;
+  }
+  .ws .drawer nav {
+    top: -16px;
+  }
+}
+
+.ws .agenda article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-color);
+}
+.ws .agenda article .bar { margin: 0; }
+.ws .agenda article small { display: block; margin-top: 4px; }
+.ws .agenda .late { color: #e44b51; }
+.ws .agenda button.agenda-name {
+  flex: 1 1 150px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.ws .data-table button.funnel-link {
+  min-width: 44px;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 600px) {
+  .ws .agenda article > * { flex: 1 1 100%; }
+  .ws .agenda article .bar > * { flex: 1; text-align: center; }
+}
+.ws .lead-card .cardLead { border-radius: 10px 10px 0 0; }
+.ws .lead-card button.change-status {
+  width: 100%;
+  border-radius: 0 0 10px 10px;
+  border-top: 0;
+  min-height: 44px;
+  text-align: left;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .ws .board { scroll-snap-type: x proximity; }
+  .ws .board .lane { scroll-snap-align: start; max-width: 90%; }
+  .ws button:not(.btn), .ws select { min-height: 44px; }
+}
+
+/* Lead list and call handoff */
+.ws .lead-results {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ws .result-head, .ws .booking-line, .ws .contact-tools, .ws .contact-tools a,
+.ws .lead-row .book-demo, .ws .inline-status, .ws .status-picker,
+.ws .person, .ws .current-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ws .result-head {
+  padding: 14px 20px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.ws .result-head span { margin-left: auto; }
+.ws .lead-row {
+  display: grid;
+  grid-template-columns: minmax(0,1.05fr) minmax(0,1.15fr) minmax(198px, .76fr);
+  padding: 18px 20px;
+  gap: 14px 22px;
+  align-items: center;
+  border-top: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: background .15s;
+  overflow-wrap: anywhere;
+}
+.ws .lead-row:hover { background: var(--bg-surface-hover); }
+.ws .lead-row[data-hot=true] { box-shadow: inset 3px 0 var(--color-danger); }
+.ws .person { align-items: flex-start; gap: 14px; }
+.ws .person input { margin-top: 6px; }
+.ws .person button.person-name, .ws .contact-tools button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  min-height: 0;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.ws .lead-row small { font-size: 12px; margin-top: 2px; }
+.ws .priority-hot, .ws .breached { color: var(--color-danger); font-size: 12px; }
+.ws .priority-warm { color: var(--color-warning-dark); }
+.ws .contact-tools { flex-wrap: wrap; margin-top: 4px; gap: 5px; }
+.ws .contact-tools a, .ws .contact-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 32px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text-primary);
+}
+.ws .contact-tools svg, .ws .lead-actions svg { width: 17px; height: 17px; }
+.ws .contact-tools a[target] { color: var(--color-success-dark); }
+.ws .contact-tools button { color: var(--text-secondary); }
+.ws .current-status { font-weight: 700; margin-bottom: 6px; }
+.ws .current-status i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.ws .lead-actions { min-width: 0; }
+.ws .inline-status select { flex: 1; min-width: 0; width: 100%; }
+.ws .inline-status select, .ws .lead-row .book-demo, .ws .inline-status button {
+  font-size: 13px;
+  min-height: 42px;
+  font-weight: 650;
+}
+.ws .inline-status button, .ws .status-picker button.add-status {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  font-size: 21px;
+  flex: none;
+  padding: 0;
+  color: white;
+  background: var(--color-primary);
+  border: 0;
+}
+.ws .lead-row button.book-demo {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: center;
+  background: var(--color-primary-subtle);
+  border-color: transparent;
+  color: var(--color-primary-light);
+}
+.ws .lead-row button.book-demo:hover, .ws .inline-status button:hover,
+.ws .status-picker button.add-status:hover { background: var(--color-primary); color: white; }
+.ws .booking-line {
+  grid-column: 1/-1;
+  font-size: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+  color: var(--text-secondary);
+}
+.ws .drawer .action-form { padding: 0; border: 0; }
+.ws .drawer .action-form h3 { font-size: 20px; }
+.ws .drawer button.back-details { background: none; padding: 0; border: 0; color: var(--color-primary-light); }
+.ws .status-picker { align-items: end; }
+.ws .status-picker label { flex: 1; min-width: 0; }
+.ws .meeting-fields, .ws .custom-status {
+  margin: 0 0 16px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--color-primary-subtle);
+  border: 1px solid var(--color-primary-glow);
+  border-radius: 14px;
+}
+.ws .meeting-fields legend { font-weight: 700; padding: 0 5px; }
+.ws .meeting-fields > *, .ws .custom-status label { margin-bottom: 12px; }
+.ws .meeting-fields > :last-child, .ws .custom-status .bar { margin-bottom: 0; }
+.ws .drawer .remark-chips button {
+  border-radius: 22px;
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.ws .drawer .save-action {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  min-height: 48px;
+  box-shadow: 0 4px 18px var(--color-primary-glow);
+}
+@media (max-width: 1080px) {
+  .ws .lead-row { grid-template-columns: 1fr 1fr; }
+  .ws .lead-actions { grid-column: 1/-1; display: flex; gap: 10px; }
+  .ws .inline-status { flex: 1.2; min-width: 0; }
+  .ws .lead-row button.book-demo { margin: 0; flex: 1; }
+}
+@media (max-width: 650px) {
+  .ws .lead-row { grid-template-columns: 1fr; padding: 16px; gap: 10px; }
+  .ws .lead-actions { display: block; }
+  .ws .lead-row button.book-demo { margin-top: 8px; }
+  .ws .contact-tools a, .ws .contact-tools button { min-height: 44px; min-width: 44px; }
+  .ws .drawer .pair > * { min-width: 130px; }
+  .ws .drawer input, .ws .drawer select { font-size: 16px; }
+}
+.ws .lead-progress .next-demo { color: var(--color-primary-light); font-weight: 700; }
+.ws .lead-progress .next-demo svg { vertical-align: middle; }
+.ws .drawer .save-action { position: static; }
+.ws button.btn-primary { color: #fff; }
+.dark-theme .ws input[type=date], .dark-theme .ws input[type=time],
+.dark-theme .ws input[type=datetime-local] { color-scheme: dark; }
+
+.ws .lead-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #344594;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.ws .lead-platform[data-platform="fb"] { color: #1453b5; background: #eaf3ff; }
+.ws .lead-platform[data-platform="ig"] { color: #a52164; background: #fce7f3; }
+.ws .lead-platform svg { font-size: 14px; flex-shrink: 0; }
