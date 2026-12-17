@@ -6,6 +6,8 @@ import api from '../../services/api';
 export default function Settings() {
   const ws = useWorkspace();
   const [form, set] = useState(null);
+  const [days, setDays] = useState(30);
+  const [pulling, setPulling] = useState(false);
   useEffect(() => {
     if (ws.segments.length && !form)
       set({
@@ -34,6 +36,22 @@ export default function Settings() {
     const segments = [...form.segments];
     segments.splice(i + delta, 0, ...segments.splice(i, 1));
     set({ ...form, segments });
+  }
+  async function pull() {
+    setPulling(true);
+    try {
+      const { data } = await api.post('/integrations/backfill', {
+        days: Number(days),
+      });
+      toast.success(
+        `Pulled ${data.count} ERP booking(s)` +
+          (data.skipped ? `, ${data.skipped} without phone skipped` : ''),
+      );
+    } catch (e) {
+      problem(e);
+    } finally {
+      setPulling(false);
+    }
   }
   async function save(e) {
     e.preventDefault();
@@ -161,6 +179,26 @@ export default function Settings() {
             {...field('secret')}
           />
         </label>
+      </div>
+      <div className="pair">
+        <label>
+          Pull website bookings from ERP (last N days, max 90)
+          <input
+            type="number"
+            min="1"
+            max="90"
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn"
+          disabled={pulling}
+          onClick={pull}
+        >
+          {pulling ? 'Pulling…' : 'Pull ERP bookings'}
+        </button>
       </div>
       <button className="btn btn-primary">Save settings</button>
     </form>
