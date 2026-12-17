@@ -94,18 +94,32 @@ export default function Workspace({ children }) {
     const { signal } = controller;
     let retry;
     async function listen() {
+      // Own controller per attempt: a stalled connection is cut by the watchdog
+      // without stopping the outer effect.
+      const attempt = new AbortController();
+      const stop = () => attempt.abort();
+      signal.addEventListener('abort', stop);
+      // The server sends ": ping" every 15 s. No bytes for 40 s = the link is
+      // dead (Wi-Fi drop, sleep, proxy cut) even if the browser never noticed.
+      let watchdog;
+      const alive = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(stop, 40000);
+      };
       try {
+        alive();
         const response = await fetch(api.defaults.baseURL + '/leads/website/stream', {
           headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
-          signal,
+          signal: attempt.signal,
         });
         if (!response.ok) throw new Error('Stream unavailable');
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let pending = '';
-        while (!signal.aborted) {
+        while (!attempt.signal.aborted) {
           const { value, done } = await reader.read();
           if (done) break;
+          alive();
           pending += decoder.decode(value, { stream: true });
           const frames = pending.split('\n\n');
           pending = frames.pop();
@@ -117,6 +131,8 @@ export default function Workspace({ children }) {
       } catch {
         // The local reminder refresh also covers any missed notifications.
       } finally {
+        clearTimeout(watchdog);
+        signal.removeEventListener('abort', stop);
         if (!signal.aborted) {
           setConnected(false);
           retry = setTimeout(listen, 2000);

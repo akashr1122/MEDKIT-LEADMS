@@ -385,7 +385,13 @@ export default function Leads() {
         }}>View leads ↓</a>
         {website && (
           <small role="status">
-            {connected ? '● Live updates' : 'Connecting…'}
+            {connected ? (
+              <>
+                <span style={{ color: '#16a34a' }}>●</span> Live updates
+              </>
+            ) : (
+              'Connecting…'
+            )}
           </small>
         )}
         {admin && (
