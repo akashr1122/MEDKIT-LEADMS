@@ -227,9 +227,15 @@ async function syncMixed(req) {
 }
 
 let polling = false;
+let pollingSince = 0;
+// Public, secret-free scheduler state for /api/health.
+const state = { started: false, lastTick: null, lastOk: null, lastError: null };
 async function poll(typesToSync) {
-  if (polling) return;
+  // A poll that has not finished in 5 minutes is treated as stuck, so one hung
+  // sheet can never stop auto-sync for good.
+  if (polling && Date.now() - pollingSince < 300000) return;
   polling = true;
+  pollingSince = Date.now();
   try {
     const queue = (await list()).filter(
       (s) => s.autoSync && !running.has(s.id) && (!typesToSync || typesToSync.includes(s.type)),
@@ -250,10 +256,21 @@ async function poll(typesToSync) {
   }
 }
 function start() {
-  const tick = () =>
-    poll().catch(() =>
-      console.error('Sheet scheduler unavailable, retrying next minute'),
+  if (state.started) return;
+  state.started = true;
+  const tick = () => {
+    state.lastTick = new Date().toISOString();
+    return poll().then(
+      () => {
+        state.lastOk = new Date().toISOString();
+        state.lastError = null;
+      },
+      () => {
+        state.lastError = 'scheduler unavailable';
+        console.error('Sheet scheduler unavailable, retrying next minute');
+      },
     );
+  };
   tick();
   setInterval(tick, 60000).unref();
 }
@@ -268,6 +285,7 @@ async function upload({params:{id},body:{csv},user}) {
   } finally { running.delete(id); }
 }
 module.exports = {
+  status: () => ({ ...state }),
   upload,
   list,
   save,

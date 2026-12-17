@@ -46,7 +46,16 @@ app.use('/api/statuses', require('./routes/statuses'));
 
 // ─── Health Check ─────────────────────────────────────────
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', clinicMetaSync: true, platformAnalytics: true, timestamp: new Date().toISOString() });
+  const sheet = require('./sheetSources').status();
+  res.json({
+    status: 'ok',
+    clinicMetaSync: true,
+    platformAnalytics: true,
+    sheetAutoSync: process.env.SHEET_AUTO_SYNC === 'off' ? 'off' : sheet.started ? 'on' : 'not started',
+    sheetLastTick: sheet.lastTick,
+    sheetLastOk: sheet.lastOk,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // ─── 404 Handler ──────────────────────────────────────────
