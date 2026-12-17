@@ -14,17 +14,11 @@ import {
   HiOutlineMoon,
 } from 'react-icons/hi';
 
-const localPreview = process.env.NODE_ENV === 'development'
-  && ['localhost', '127.0.0.1'].includes(window.location.hostname)
-  && (!process.env.REACT_APP_API_URL || /^https?:\/\/(localhost|127\.0\.0\.1):5001\/api\/?$/.test(process.env.REACT_APP_API_URL));
-const localEmail = localPreview ? 'admin@local.test' : '';
-const localPassword = localPreview ? 'Admin@123' : '';
-
 const LoginPage = () => {
   const { login } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [email, setEmail] = useState(localEmail);
-  const [password, setPassword] = useState(localPassword);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,12 +35,6 @@ const LoginPage = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillCredentials = (userEmail, userPass) => {
-    setEmail(userEmail);
-    setPassword(userPass);
-    setError('');
   };
 
   return (
@@ -94,23 +82,6 @@ const LoginPage = () => {
             </div>
           )}
 
-          {localPreview && (
-          <div className="login-demo-helper">
-            <span className="helper-label">Quick autofill:</span>
-            <div className="helper-chips">
-              <button
-                type="button"
-                className="helper-chip active-chip"
-                onClick={() => fillCredentials(localEmail, localPassword)}
-                title="Autofill Admin Credentials"
-              >
-                Local Admin
-              </button>
-              {['caller1','demo1'].map(name=><button type="button" className="helper-chip" key={name} onClick={()=>fillCredentials(name+'@local.test',localPassword)}>{name==='caller1'?'Caller':'Demo'}</button>)}
-            </div>
-          </div>
-
-          )}
           <form onSubmit={handleSubmit} className="login-form">
             <div className="form-group">
               <label htmlFor="login-email">Email Address</label>
@@ -123,6 +94,7 @@ const LoginPage = () => {
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="off"
                   required
                   autoFocus
                 />
@@ -142,6 +114,7 @@ const LoginPage = () => {
                   placeholder="••••••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
                   required
                 />
                 <button
