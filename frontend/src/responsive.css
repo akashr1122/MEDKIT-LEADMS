@@ -119,7 +119,7 @@ html:has(.sidebar.open, .shade, .modal-overlay), body:has(.sidebar.open, .shade,
 @media (max-width: 860px) {
   .ws .lead-filters .filter-tools, .ws .lead-filters .filter-tools:not(:has([aria-label=Pipeline])) {grid-template-columns:repeat(2,minmax(0,1fr));}
   .ws .filter-tools > input {grid-column:1/-1;width:100%;}
-  .ws .filter-tools:not(:has([aria-label=Pipeline])) > button {grid-column:1/-1;}
+  .ws .filter-tools:not(:has([aria-label=Pipeline])) > select[aria-label=Priority] {grid-column:1/-1;}
   .ws .report-filters {grid-template-columns:repeat(2,minmax(0,1fr));}
   .ws.sales-page > .pair {grid-template-columns:minmax(0,1fr);}
   .ws .planner .plan-days button {flex:1 1 135px;}

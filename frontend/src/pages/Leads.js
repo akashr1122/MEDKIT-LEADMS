@@ -1,21 +1,26 @@
 import { PlatformFilter } from '../components/Platform';
 import StatusMenu from '../components/StatusMenu';
 import React, { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useWorkspace, fmt, day, problem } from '../context/Workspace';
 import api from '../services/api';
-import LeadRow from '../components/LeadRow';
+import LeadRow, { LeadNotes } from '../components/LeadRow';
+import { LeadTable, useLeadView } from '../components/LeadViews';
 import LeadDrawer from '../components/LeadDrawer';
 import Agenda from '../components/Agenda';
 import Pagination from '../components/Pagination';
-function Schedule({ open, segment, platform, events }) {
+
+const DEFAULT_LEADS_PER_PAGE = 25;
+
+function Schedule({ open, segment, platform, campaignName, adSetName, adName, events }) {
   const [view, change] = useState('day'),
     [date, set] = useState(day()),
     [items, show] = useState([]),
     [page, turn] = useState(1);
   useEffect(() => {
-    const params = { segment, platform, page, size: 25 };
+    const params = { segment, platform, campaignName, adSetName, adName, page, size: 25 };
     if (['day', 'week'].includes(view)) {
       params.start = date;
       params.end = day(
@@ -30,7 +35,7 @@ function Schedule({ open, segment, platform, events }) {
     return () => {
       active = false;
     };
-  }, [date, view, segment, platform, events, page]);
+  }, [date, view, segment, platform, campaignName, adSetName, adName, events, page]);
   return (
     <section className="panel calendar-panel">
       <div className="bar">
@@ -137,7 +142,7 @@ function Schedule({ open, segment, platform, events }) {
     </section>
   );
 }
-function Lane({ s, q, p, open, events }) {
+function Lane({ s, q, p, open, events, size }) {
   const [result, set] = useState({ leads: [] }),
     [page, turn] = useState(1);
   const field = p === 'calling' ? 'callStatusId' : 'demoStatusId';
@@ -145,17 +150,17 @@ function Lane({ s, q, p, open, events }) {
     let active = true;
     if (q[field] && Number(q[field]) !== s.id) return;
     api
-      .get('/leads', { params: { ...q, [field]: s.id, page, size: 10 } })
+      .get('/leads', { params: { ...q, [field]: s.id, page, size } })
       .then(({ data }) => {
         if (!active) return;
-        if (page > 1 && !data.leads.length) turn(Math.max(1, Math.ceil(data.total / 10)));
+        if (page > 1 && !data.leads.length) turn(Math.max(1, Math.ceil(data.total / size)));
         else set(data);
       })
       .catch(problem);
     return () => {
       active = false;
     };
-  }, [q, s.id, page, events, field]);
+  }, [q, s.id, page, events, field, size]);
   if ((q[field] && Number(q[field]) !== s.id) || (!s.isActive && !result.total))
     return null;
   return (
@@ -192,11 +197,14 @@ function Lane({ s, q, p, open, events }) {
                 : l.segment}
             </small>
             {l.phone}
+            {l.customFields?.adName && <small className="grid-truncate">Ad · {l.customFields.adName}</small>}
+            {l.customFields?.campaignName && <small className="grid-truncate">Campaign · {l.customFields.campaignName}</small>}
             <small>
               {(p === 'calling' ? l.caller : l.specialist) || 'Unassigned'} · {l.priority}
             </small>
             {l.nextFollowUpAt && fmt(l.nextFollowUpAt)}
           </button>
+          <LeadNotes lead={l} open={open} />
           <button className="change-status"
             aria-label={'Change status for ' + l.contactName}
             onClick={() => open(l.id, {
@@ -206,14 +214,14 @@ function Lane({ s, q, p, open, events }) {
           </button>
         </article>
       ))}
-      {result.total > 10 && (
+      {result.total > size && (
         <div className="bar">
           <button disabled={page === 1} onClick={() => turn(page - 1)}>
             ←
           </button>
           {page}
           <button
-            disabled={page * 10 >= result.total}
+            disabled={page * size >= result.total}
             onClick={() => turn(page + 1)}
           >
             →
@@ -224,17 +232,20 @@ function Lane({ s, q, p, open, events }) {
   );
 }
 export default function Leads() {
-  const { segments, agents, events, user, connected, refresh, queues } =
+  const { segments, agents, events, user, connected, refresh, queues, adOptions = [] } =
     useWorkspace();
   const admin = user.role === 'admin',
     demo = user.role === 'demo_agent';
   const [params, nav] = useSearchParams(),
     search = params.toString();
+  const { saveLeadPageSize, savingPageSize } = useAuth();
+  const size = user.leadPageSize ?? DEFAULT_LEADS_PER_PAGE;
+  const resize = next => saveLeadPageSize(next).catch(() =>
+    toast.error('Could not save rows per page. Previous size restored.'));
+  const { mode, columns, controls } = useLeadView();
   const [q, set] = useState({}),
-    [mode, view] = useState('list'),
     [p, pipeline] = useState(demo ? 'demo' : 'calling');
   const [page, turn] = useState(1),
-    [size, resize] = useState(10),
     [data, show] = useState(null),
     [catalog, store] = useState({ statuses: [] });
   const [drawer, display] = useState(null),
@@ -289,8 +300,23 @@ export default function Leads() {
       clearTimeout(timer);
     };
   }, [q, page, size, events, mode]);
+  const ads = adOptions.filter(row => !q.segment || row.segment === q.segment);
+  const adChoices = key => {
+    const rows = ads.filter(row =>
+      (key === 'campaignName' || !q.campaignName || row.campaignName === q.campaignName) &&
+      (key !== 'adName' || !q.adSetName || row.adSetName === q.adSetName)
+    );
+    const values = new Set(rows.map(row => row[key]).filter(Boolean));
+    if (q[key]) values.add(q[key]);
+    return [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  };
   const update = (k, v) => {
-    set({ ...q, [k]: v });
+    const next = { ...q, [k]: v };
+    if (k === 'assignment' && v === 'unassigned') delete next.agent;
+    if (k === 'agent' && v && q.assignment === 'unassigned') delete next.assignment;
+    if (k === 'campaignName') delete next.adSetName;
+    if (k === 'campaignName' || k === 'adSetName') delete next.adName;
+    set(next);
     turn(1);
     select([]);
   };
@@ -357,6 +383,11 @@ export default function Leads() {
     && pool.some(a => a.autoAssign && eligible(a, l.segment)));
   const canAssign = agent === 'none' || (agent === 'auto' ? canRotate : available.some(a => String(a.id) === agent));
   const otherPages = selection.filter(item => !leads.some(l => l.id === item.id));
+  const rows = leads.map(l => (
+    <LeadRow key={l.id} lead={l} columns={mode === 'table' ? columns : null}
+      pipeline={p} catalog={catalog} open={open} selected={ids.includes(l.id)}
+      toggle={checked => select(checked ? [...selection, l] : selection.filter(i => i.id !== l.id))} />
+  ));
   const queueOptions = Object.entries({
           '': 'All leads',
           hot: 'Website · untouched',
@@ -438,12 +469,11 @@ export default function Leads() {
       )}
       <Agenda filters={q} open={open} filterLeads={(kind,date) => {
         const key = kind === 'demo' ? 'demoDate' : 'followUpDate';
-        set({platform:q.platform,segment:q.segment,agent:q.agent,from:q.from,to:q.to,...(kind==='all'?{}:{[key]:date})});
+        set({platform:q.platform,segment:q.segment,agent:q.agent,assignment:q.assignment,campaignName:q.campaignName,adName:q.adName,adSetName:q.adSetName,from:q.from,to:q.to,...(kind==='all'?{}:{[key]:date})});
         turn(1);
         select([]);
-        view('list');
       }} />
-      {demo && <Schedule {...{ open, events, platform: q.platform, segment: q.segment }} />}
+      {demo && <Schedule {...{ open, events, campaignName: q.campaignName, adName: q.adName, adSetName: q.adSetName, platform: q.platform, segment: q.segment }} />}
       <div className="compact-filters" id="lead-actions">
         <label>Segment
           <select value={q.segment || ''} onChange={e=>nav(e.target.value ? {segment:e.target.value} : {})}>
@@ -515,9 +545,69 @@ export default function Leads() {
               <option key={x}>{x}</option>
             ))}
           </select>
-          <button onClick={() => view(mode === 'board' ? 'list' : 'board')}>
-            {mode === 'board' ? 'List' : 'Kanban'}
-          </button>
+        </div>
+        <div className="bar assignment-filters">
+          {admin && <>
+            <label>Assignment
+              <select {...field('assignment')}>
+                <option value="">All leads</option>
+                <option value="assigned">Assigned</option>
+                <option value="unassigned">Unassigned</option>
+                <optgroup label="Calling">
+                  <option value="callingAssigned">Caller assigned</option>
+                  <option value="callingUnassigned">No caller</option>
+                </optgroup>
+                <optgroup label="Demo">
+                  <option value="demoAssigned">Demo agent assigned</option>
+                  <option value="demoUnassigned">No demo agent</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>Assigned to
+              <select {...field('agent')}>
+                <option value="">All agents</option>
+                {['calling', 'demo'].map(role => (
+                  <optgroup key={role} label={role === 'calling' ? 'Calling agents' : 'Demo agents'}>
+                    {agents.filter(a => a.role === role + '_agent').map(a => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          </>}
+          <label>Campaign name
+            <select {...field('campaignName')} title={q.campaignName || 'All campaigns'}>
+              <option value="">All campaigns</option>
+              {adChoices('campaignName').map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label>Ad set name
+            <select {...field('adSetName')}>
+              <option value="">All ad sets</option>
+              {adChoices('adSetName').map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label>Ad name
+            <select {...field('adName')}>
+              <option value="">All ads</option>
+              {adChoices('adName').map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          {(q.campaignName || q.adSetName || q.adName) && (
+            <button onClick={() => {
+              set({ ...q, campaignName: '', adSetName: '', adName: '' });
+              turn(1);
+              select([]);
+            }}>Reset ad filters</button>
+          )}
+            {admin && (q.assignment || q.agent) && (
+              <button onClick={() => {
+                set({ ...q, assignment: '', agent: '' });
+                turn(1);
+                select([]);
+              }}>Reset assignment filters</button>
+            )}
         </div>
         {['followUpDate','demoDate'].map(k => q[k] && (
           <button className="selected" key={k} onClick={()=>update(k,'')}>
@@ -526,7 +616,7 @@ export default function Leads() {
         ))}
         <details>
           <summary style={{ cursor: 'pointer' }}>
-            More filters · follow-up, dates, source, tags and agent
+            More filters · follow-up, dates, source and tags
           </summary>
           <div className="bar" style={{ marginTop: 12 }}>
             {Object.entries({
@@ -545,19 +635,6 @@ export default function Leads() {
                 />
               </label>
             ))}
-            {admin && (
-              <label>
-                Agent
-                <select {...field('agent')}>
-                  <option value="">Any agent</option>
-                  {agents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <button
               onClick={() => {
                 set({ segment: q.segment });
@@ -599,12 +676,13 @@ export default function Leads() {
           </button>
         </div>
       )}
+      {controls}
       {mode === 'board' ? (
         <div className="board">
           {options.map((s) => (
             <Lane
               key={s.id + JSON.stringify(q)}
-              {...{ q, s, p, open, events }}
+              {...{ q, s, p, open, events, size }}
             />
           ))}
         </div>
@@ -621,16 +699,13 @@ export default function Leads() {
             <strong>{data.total} {data.total === 1 ? 'lead' : 'leads'}</strong>
             <span>{p === 'calling' ? 'Calling' : 'Demo'} pipeline</span>
           </div>
-          {leads.map(l => (
-            <LeadRow key={l.id} lead={l} pipeline={p} catalog={catalog} open={open}
-              selected={ids.includes(l.id)}
-              toggle={checked => select(checked ? [...selection, l] : selection.filter(i => i.id !== l.id))} />
-          ))}
+          {mode === 'table' ? <LeadTable columns={columns}>{rows}</LeadTable> : rows}
           <Pagination
             totalItems={data.total}
             currentPage={page}
             pageSize={size}
             onPageSizeChange={resize}
+            savingPageSize={savingPageSize}
             onPageChange={turn}
             itemLabel="leads"
           />

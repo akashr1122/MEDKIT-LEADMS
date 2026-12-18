@@ -14,6 +14,10 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(localStorage.getItem('token'));
+  const [savingWidths, setSavingWidths] = useState(false);
+  const [savingPageSize, setSavingPageSize] = useState(false);
+  const [savingColumns, setSavingColumns] = useState(false);
+  const [savingView, setSavingView] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
@@ -58,7 +62,43 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
+  const savePreference = async (field, path, value, setSaving) => {
+    const apply = next => setUser(current =>
+      current?.id === user.id ? { ...current, [field]: next } : current);
+    setSaving(true);
+    apply(value);
+    try {
+      await api.put('/auth/me/' + path, { [field]: value });
+      apply(value);
+    } catch (error) {
+      apply(user[field]);
+      throw error;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const value = {
+    saveLeadView: async view => {
+      if (!savingView && user.leadView !== view)
+        await savePreference('leadView', 'lead-view', view, setSavingView);
+    },
+    saveLeadColumns: async columns => {
+      if (!savingColumns)
+        await savePreference('leadColumns', 'lead-columns', columns, setSavingColumns);
+    },
+    saveLeadPageSize: async size => {
+      if (!savingPageSize && user.leadPageSize !== size)
+        await savePreference('leadPageSize', 'lead-page-size', size, setSavingPageSize);
+    },
+    saveLeadWidths: async widths => {
+      if (!savingWidths)
+        await savePreference('leadWidths', 'lead-widths', widths, setSavingWidths);
+    },
+    savingWidths,
+    savingPageSize,
+    savingColumns,
+    savingView,
     user,
     token,
     loading,

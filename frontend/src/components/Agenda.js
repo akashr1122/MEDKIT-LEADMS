@@ -20,14 +20,14 @@ export default function Agenda({ filters, open, filterLeads }) {
   const [page, turn] = useState(1);
   const [result, set] = useState(null);
   const [picked, pick] = useState('');
-  const { agent, segment, platform, from, to } = filters;
+  const { agent, assignment, campaignName, adSetName, adName, segment, platform, from, to } = filters;
   const today = day(), tomorrow = shift(today, 1), date = picked || today;
   const daily = view === 'day';
   const admin = user.role === 'admin';
-  const key = JSON.stringify([view, kind, date, page, agent, segment, platform, from, to]);
+  const key = JSON.stringify([view, kind, date, page, agent, assignment, campaignName, adSetName, adName, segment, platform, from, to]);
   useEffect(() => {
     let active = true;
-    api.get('/leads/agenda', { params: { view, kind, date, agent, segment, platform, from, to, page, size: 5 } })
+    api.get('/leads/agenda', { params: { view, kind, date, agent, assignment, campaignName, adSetName, adName, segment, platform, from, to, page, size: 5 } })
       .then(({ data }) => {
         if (!active) return;
         const last = Math.max(1, Math.ceil(data.total / 5));
@@ -36,7 +36,7 @@ export default function Agenda({ filters, open, filterLeads }) {
       })
       .catch((e) => { if (active) { set({key, error: true}); problem(e); } });
     return () => { active = false; };
-  }, [events, view, kind, date, agent, segment, platform, from, to, page, key]);
+  }, [events, view, kind, date, agent, assignment, campaignName, adSetName, adName, segment, platform, from, to, page, key]);
   const current = result?.key === key ? result : null;
   const counts = current?.counts;
   const linked = daily && (kind === 'demo' ? filters.demoDate === date :

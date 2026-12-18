@@ -13,6 +13,7 @@ const Pagination = ({
   pageSize = 10,
   onPageChange,
   onPageSizeChange,
+  savingPageSize = false,
   pageSizeOptions = [10, 25, 50, 100],
   itemLabel = 'items',
 }) => {
@@ -55,6 +56,7 @@ const Pagination = ({
             <span>Rows per page</span>
             <select
               aria-label="Rows per page"
+              disabled={savingPageSize}
               className="pagination-select"
               value={pageSize}
               onChange={(e) => {

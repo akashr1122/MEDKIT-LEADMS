@@ -220,6 +220,13 @@ function Details({ l, submit, busy, open, showLead }) {
             </select>
           </label>
         </div>
+        {(custom.adName || custom.campaignName || custom.adSetName) && (
+          <dl className="ad-details" aria-label="Ad details">
+            <dt>Ad name</dt><dd>{custom.adName || '—'}</dd>
+            <dt>Campaign name</dt><dd>{custom.campaignName || '—'}</dd>
+            <dt>Ad set name</dt><dd>{custom.adSetName || '—'}</dd>
+          </dl>
+        )}
         <div className="pair">
           <label>
             Platform
