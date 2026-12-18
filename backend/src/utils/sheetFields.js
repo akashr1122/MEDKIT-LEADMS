@@ -1,3 +1,4 @@
+const { validAdName } = require('./adFields');
 const { parse } = require('csv-parse/sync');
 const { check } = require('../crm');
 const { normalizeDemoTime } = require('./schedule');
@@ -90,6 +91,9 @@ const aliases = {
   ],
   city: ['city', 'town'],
   segment: ['segment'],
+  adName: ['ad_name'],
+  campaignName: ['campaign_name'],
+  adSetName: ['adset_name'],
 };
 const clinicMeta = {
   role: ['which_best_describes_you?'],
@@ -108,7 +112,6 @@ function readSheet(csv, type) {
     rows = parse(csv, {
       bom: true,
       delimiter:
-        facility &&
         csv
           .split(/\r?\n/, 15)
           .some(
@@ -160,7 +163,13 @@ function readSheet(csv, type) {
       const social = ['fb','facebook'].includes(platform) ? 'fb'
         : ['ig','instagram'].includes(platform) ? 'ig' : '';
       const priority = meta && value('priority').toLowerCase();
+      const ads = Object.fromEntries(
+        ['adName', 'campaignName', 'adSetName']
+          .map(k => [k, value(k)])
+          .filter(([, v]) => validAdName(v)),
+      );
       return {
+        ...(Object.keys(ads).length ? { ads } : {}),
         ...(meta
           ? {
               meta: {

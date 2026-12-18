@@ -1,3 +1,4 @@
+const { validAdName } = require('./utils/adFields');
 const {
   one,
   all,
@@ -107,6 +108,12 @@ async function applyDemoTime(t,l,user,value) {
     await schedule(t,l,user,{scheduledAt:when,demoAgentId:l.assignedDemoAgentId},true);
   } else await write(t,l.id,{demoTime:value});
 }
+function missingAds(fields, ads) {
+  return Object.fromEntries(
+    Object.entries(ads || {}).filter(([key]) => !validAdName(fields?.[key])),
+  );
+}
+
 async function ingest(t, b, user, kind = 'manual', booking = null) {
   const settings = await config(),
     segment = ['hospital', 'clinic & hospital', 'clinic and hospital'].includes(
@@ -158,11 +165,24 @@ async function ingest(t, b, user, kind = 'manual', booking = null) {
     (row.segment !== segment || (segment === 'clinic' &&
       (row.customFields?.facilityType || 'clinic') !== b.customFields.facilityType));
   if (kind === 'sheet') {
-    const known = await one(
-      'SELECT * FROM leads WHERE "phoneNormalized"=$1 ORDER BY id LIMIT 1 FOR UPDATE',
-      [n],
-      t,
-    );
+    // An exact sheet link survives phone edits and duplicate phone numbers.
+    const known = b.linkedLeadId
+      ? await one('SELECT * FROM leads WHERE id=$1 FOR UPDATE', [b.linkedLeadId], t)
+      : await one(
+          'SELECT * FROM leads WHERE "phoneNormalized"=$1 ORDER BY id LIMIT 1 FOR UPDATE',
+          [n],
+          t,
+        );
+    if (b.linkedLeadId && !known) return { skipped: true };
+    if (b.adsOnly) {
+      const patch = missingAds(known.customFields, b.sheetAds);
+      if (!Object.keys(patch).length) return { skipped: true };
+      await write(t, known.id, {
+        customFields: JSON.stringify({ ...known.customFields, ...patch }),
+      });
+      await log(t, known.id, user, 'imported', 'Added missing ad details');
+      return { lead: known, duplicate: true };
+    }
     if (known) {
       // Raw Meta exports can clarify the default subtype of a copied sheet row.
       const enrichMeta = segment === 'clinic' && known.segment === segment &&
@@ -175,11 +195,18 @@ async function ingest(t, b, user, kind = 'manual', booking = null) {
         Object.entries(clean(b)).filter(([k, v]) => v && !known[k]),
       );
       if (enrichMeta) {
-        fill.customFields = JSON.stringify({...known.customFields, ...b.customFields,
+        fill.customFields = JSON.stringify({...b.customFields, ...known.customFields,
+          metaRole: b.customFields.metaRole, metaCreatedAt: b.customFields.metaCreatedAt,
+          facilityType: b.customFields.facilityType,
           metaPlatform: known.customFields?.metaPlatform || b.customFields.metaPlatform});
       } else if (known.sheet_row_id && known.source === 'google_sheet' &&
           b.customFields?.metaPlatform && !known.customFields?.metaPlatform) {
         fill.customFields = JSON.stringify({...known.customFields, metaPlatform: b.customFields.metaPlatform});
+      }
+      const ads = missingAds(known.customFields, b.sheetAds);
+      if (Object.keys(ads).length) {
+        const fields = fill.customFields ? JSON.parse(fill.customFields) : known.customFields;
+        fill.customFields = JSON.stringify({ ...fields, ...ads });
       }
       const addTime = known.sheet_row_id && b.demoTime && (!known.demoTime ||
         (known.demoTime.length===10 && b.demoTime.startsWith(known.demoTime+'T')));

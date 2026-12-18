@@ -1,3 +1,4 @@
+const { cleanAdFields } = require('./utils/adFields');
 const { platformSQL, platformKey } = require('./platform');
 const { one, all, check, config, access } = require('./crm');
 // Use the same predicates for dashboard totals, lists, Kanban and CSV.
@@ -33,6 +34,12 @@ function where(user, q = {}, sla) {
     if (user.segments.length)
       filters.push('l.segment=ANY(' + bind(user.segments) + '::text[])');
   }
+  for (const key of ['campaignName', 'adSetName', 'adName']) {
+    if (q[key]) {
+      check(typeof q[key] === 'string', 'Invalid ad filter');
+      filters.push(`trim(l."customFields"->>'${key}')=` + bind(q[key].trim()));
+    }
+  }
   if (q.platform) filters.push(platformSQL + '=' + bind(platformKey(q.platform)));
   if (q.origin === 'erp') filters.push(`l."externalSource"='medkit_website'`);
   for (const k of [
@@ -48,6 +55,20 @@ function where(user, q = {}, sla) {
     'demoStatusId',
   ])
     if (q[k]) filters.push('l."' + k + '"=' + bind(q[k]));
+  if (q.assignment) {
+    const caller = 'l."assignedCallingAgentId"';
+    const demo = 'l."assignedDemoAgentId"';
+    const assignments = {
+      assigned: `(${caller} IS NOT NULL OR ${demo} IS NOT NULL)`,
+      unassigned: `(${caller} IS NULL AND ${demo} IS NULL)`,
+      callingAssigned: caller + ' IS NOT NULL',
+      callingUnassigned: caller + ' IS NULL',
+      demoAssigned: demo + ' IS NOT NULL',
+      demoUnassigned: demo + ' IS NULL',
+    };
+    check(Object.hasOwn(assignments, q.assignment), 'Invalid assignment filter');
+    filters.push(assignments[q.assignment]);
+  }
   if (q.agent) {
     const a = bind(q.agent);
     filters.push(
@@ -137,6 +158,17 @@ async function list({ user, query: q }) {
     'SELECT ' +
       projection + (user.role==='admin' ? `, (SELECT count(*)::int FROM leads m
         WHERE m."phoneNormalized"=l."phoneNormalized") AS "phoneMatches"` : '') + ', ' + personal + ` AS "personalDueAt",
+      (SELECT json_agg(n ORDER BY n."createdAt" DESC, n.id DESC) FROM (
+        SELECT DISTINCT ON (a."createdAt", trim(a.note))
+          a.id, a."createdAt", trim(a.note) AS note, u.name AS actor
+        FROM lead_activities a LEFT JOIN users u ON u.id=a."userId"
+        WHERE a."leadId"=l.id AND nullif(trim(a.note),'') IS NOT NULL
+          AND (a.type IN ('note','created','edited','handed_back','call_logged',
+            'demo_scheduled','demo_rescheduled','demo_outcome','demo_done',
+            'follow_up_scheduled','follow_up_done','follow_up_cancelled','follow_up_rescheduled')
+            OR (a.type='status_changed' AND a.note NOT IN ('Status merged','Segment changed','New booking')))
+        ORDER BY a."createdAt" DESC, trim(a.note), a.id DESC LIMIT 3
+      ) n) AS "recentNotes",
       (SELECT json_build_object('id',m.id,'scheduledAt',m."scheduledAt",'mode',m.mode,
         'meetingLink',m."meetingLink",'address',m.address,'durationMin',m."durationMin",'source',m.source)
         FROM demos m JOIN lead_statuses ms ON ms.id=m."statusId"
@@ -151,7 +183,10 @@ async function list({ user, query: q }) {
       page(q),
     binds,
   );
-  for (const l of leads) l.nextFollowUpAt = l.personalDueAt;
+  for (const l of leads) {
+    l.nextFollowUpAt = l.personalDueAt;
+    cleanAdFields(l.customFields);
+  }
   return { leads, total };
 }
 async function workspace({ user, query: q }) {
@@ -159,6 +194,15 @@ async function workspace({ user, query: q }) {
     { sql, binds } = where(user);
   const counts = await all(
     `SELECT segment,count(*)::int total,count(*) FILTER(WHERE "firstCalledAt" IS NULL)::int untouched FROM leads l WHERE ${sql} GROUP BY segment`,
+    binds,
+  );
+  // Use the same access rules as the list, independent of pagination.
+  const adOptions = await all(
+    `SELECT DISTINCT l.segment,
+       nullif(trim(l."customFields"->>'campaignName'),'') AS "campaignName",
+       nullif(trim(l."customFields"->>'adSetName'),'') AS "adSetName",
+       nullif(trim(l."customFields"->>'adName'),'') AS "adName"
+     FROM leads l WHERE ${sql} AND l."customFields" ?| ARRAY['campaignName','adSetName','adName']`,
     binds,
   );
   const segments = settings.segments
@@ -209,6 +253,7 @@ async function workspace({ user, query: q }) {
   return {
     ...settings,
     queues,
+    adOptions: adOptions.map(cleanAdFields).filter(row => row.campaignName || row.adSetName || row.adName),
     segments,
     agents: agents.filter(
       (a) =>
@@ -248,7 +293,7 @@ async function calendar({ user, query: q }) {
   );
 }
 async function agenda({ user, query: q }) {
-  const { sql, binds } = where(user, { platform: q.platform, segment: q.segment, agent: q.agent, from: q.from, to: q.to });
+  const { sql, binds } = where(user, { platform: q.platform, segment: q.segment, agent: q.agent, assignment: q.assignment, campaignName: q.campaignName, adName: q.adName, adSetName: q.adSetName, from: q.from, to: q.to });
   if (q.view === 'day') return require('./dayPlan')(user, q, sql, binds, page);
   const today = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
   const date = "(f.\"dueAt\" AT TIME ZONE 'Asia/Kolkata')::date";

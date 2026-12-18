@@ -902,3 +902,188 @@ test('platform report matches lead drilldowns and counts a reschedule once', asy
   await api(admin,'get','leads?platform=invalid').expect(400);
   await api(admin,'get','leads/caller-activity?platform=fb&from=2026-01-01&to=2026-12-31').expect(200);
 });
+
+test('sheet ads backfill the linked lead once and preserve existing data', async () => {
+  const { importCsv } = require('../src/controllers/leadController');
+  const { readSheet } = require('../src/utils/sheetFields');
+  const sync = (csv, auto = true) =>
+    importCsv(csv, 'ad-test', { role: 'system' }, 'pharmacy', auto);
+  const base = 'full_name,phone_number\nSample Ads,p:+919811225590';
+  const csv = 'full_name,phone_number,ad_name,campaign_name,adset_name\nSample Ads,p:+919811225590,"A, B",Winter_26,North';
+  const ads = { adName: 'A, B', campaignName: 'Winter_26', adSetName: 'North' };
+  for (const type of ['clinic', 'hospital', 'laboratory', 'pharmacy', 'radiology', undefined])
+    expect(readSheet(csv, type)[0].ads).toEqual(ads);
+  expect((await sync(base)).created).toBe(1);
+  const lead = await one('SELECT * FROM leads WHERE "doctorName"=$1', ['Sample Ads']);
+  await all(`UPDATE leads SET "customFields"='{"keep":true}', notes='Called', phone='9811225591' WHERE id=$1`, [lead.id]);
+  expect(await sync(csv)).toMatchObject({ created: 0, updated: 1, errors: 0 });
+  expect(await sync(csv)).toMatchObject({ skipped: 1, updated: 0 });
+  expect(await sync(csv.replace('North','South'), false)).toMatchObject({ skipped: 1, updated: 0 });
+  const saved = await one('SELECT * FROM leads WHERE id=$1', [lead.id]);
+  expect(saved).toMatchObject({ customFields: { ...ads, keep: true }, notes: 'Called', phone: '9811225591' });
+  expect((await sync(csv.replace('5590','5592'))).created).toBe(1);
+  expect((await one('SELECT "customFields" FROM leads WHERE phone=$1', ['+919811225592'])).customFields).toMatchObject(ads);
+});
+
+test('assignment filters and recent notes respect ownership and exclude system messages', async () => {
+  const make = async (name, caller, demo) => (await api(admin,'post','leads',{
+    contactName:'OwnerFilter '+name, phone:'981199000'+name, segment:'clinic',
+    assignedCallingAgentId:caller, assignedDemoAgentId:demo,
+  }).expect(201)).body.lead;
+  const first = await make(1, a.id, d.id);
+  const second = await make(2, b.id, null);
+  const third = await make(3, null, null);
+  const list = async (filter, token=admin) => (await api(token,'get','leads?search=OwnerFilter&'+filter).expect(200)).body.leads;
+  const ids = async filter => (await list(filter)).map(l=>l.id).sort();
+  expect(await ids('assignment=assigned')).toEqual([first.id,second.id].sort());
+  expect(await ids('assignment=unassigned')).toEqual([third.id]);
+  expect(await ids('assignment=demoUnassigned')).toEqual([second.id,third.id].sort());
+  expect(await ids('assignment=demoAssigned&agent='+d.id)).toEqual([first.id]);
+  expect(await ids('assignment=callingAssigned&agent='+b.id)).toEqual([second.id]);
+  expect(await list('agent='+d.id,b.token)).toHaveLength(0);
+  for (const note of ['Call tomorrow','Send quote'])
+    await api(admin,'patch','leads/'+first.id+'/note',{note}).expect(200);
+  await all(`INSERT INTO lead_activities ("leadId",type,note) VALUES ($1,'imported','Missing fields updated')`,[first.id]);
+  expect((await list('agent='+d.id))[0].recentNotes.map(n=>n.note)).toEqual(['Send quote','Call tomorrow']);
+});
+
+test('ad filters use synced names across pages and respect agent visibility', async () => {
+  const options = async token => (await api(token,'get','leads/workspace').expect(200)).body.adOptions;
+  const name = 'Video & Poster + 20%';
+  const setName = 'Pune / Dec';
+  const filter = (key, value) => key + '=' + encodeURIComponent(value);
+  const list = async (query, token = admin) =>
+    (await api(token,'get','leads?size=1&'+query).expect(200)).body;
+  expect((await options(admin)).some(r => r.adName === name)).toBe(false);
+  const {importCsv} = require('../src/controllers/leadController');
+  const csv = ['full_name,phone_number,ad_name,adset_name',
+    'One,9876100201,'+name+','+setName,
+    'Two,9876100202,'+name+','+setName,
+    'Three,9876100203,'+name+',Other set'].join('\n');
+  expect((await importCsv(csv,'filter-test',{role:'system'},'pharmacy',true)).created).toBe(3);
+  expect((await options(admin)).filter(r => r.adName === name)).toHaveLength(2);
+  const ad = filter('adName',name), group = filter('adSetName',setName);
+  expect((await list(ad)).total).toBe(3);
+  expect((await list(group)).total).toBe(2);
+  expect((await list(ad+'&'+group)).total).toBe(2);
+  expect((await list(ad+'&segment=clinic')).total).toBe(0);
+  expect((await options(a.token)).some(r => r.adName === name)).toBe(false);
+  expect((await list(ad,a.token)).total).toBe(0);
+});
+
+test('Meta permission warnings stay out of ad dropdowns and can be backfilled', async () => {
+  const {importCsv} = require('../src/controllers/leadController');
+  const warning = "You don't have enough permissions. Please refer to this help page: https://www.facebook.com/business/help/766393076839635";
+  const sync = value => importCsv('full_name,phone_number,ad_name,adset_name\nWarningTest,9876100209,'+value+','+value,'warning-test',{role:'system'},'clinic',true);
+  expect((await sync(warning)).created).toBe(1);
+  const row = await one('SELECT * FROM leads WHERE "doctorName"=$1',['WarningTest']);
+  expect(row.customFields.adName).toBeUndefined();
+  await all(`UPDATE leads SET "customFields"="customFields" || $1::jsonb WHERE id=$2`,[JSON.stringify({adName:warning,adSetName:warning}),row.id]);
+  expect(JSON.stringify((await api(admin,'get','leads/workspace')).body.adOptions)).not.toContain(warning);
+  expect((await sync('Resolved ad')).updated).toBe(1);
+  expect((await api(admin,'get','leads/'+row.id)).body.lead.customFields.adName).toBe('Resolved ad');
+});
+
+test('campaign choices refresh after sync and scope reused ad set and ad names', async () => {
+  const { importCsv } = require('../src/controllers/leadController');
+  const campaign = 'Winter + Summer & Co';
+  const options = async token => (await api(token, 'get', 'leads/workspace').expect(200))
+    .body.adOptions.filter(row => row.campaignName === campaign);
+  const sync = csv => importCsv(csv, 'campaign-test', {role:'system'}, 'pharmacy', true);
+  const csv = [
+    'full_name,phone_number,campaign_name,adset_name,ad_name',
+    'First,9876100301,Other campaign,Shared set,Shared ad',
+    'Second,9876100302,,Shared set,Shared ad',
+  ].join('\n');
+  expect((await sync(csv)).created).toBe(2);
+  expect(await options(admin)).toEqual([]);
+  const extended = csv.replace('0302,,','0302,'+campaign+',') +
+    '\nThird,9876100303,'+campaign+',New set,Other ad\nFourth,9876100304,Campaign only,,';
+  expect(await sync(extended)).toMatchObject({updated:1, created:2, errors:0});
+  expect(await options(admin)).toHaveLength(2);
+  expect(await options(a.token)).toEqual([]);
+  const query = 'leads?campaignName=' + encodeURIComponent(campaign);
+  expect((await api(admin,'get',query).expect(200)).body.total).toBe(2);
+  const group = query + '&adSetName=Shared%20set';
+  expect((await api(admin,'get',group+'&adName=Shared%20ad').expect(200)).body.total).toBe(1);
+  expect((await api(admin,'get',group+'&adName=Other%20ad').expect(200)).body.total).toBe(0);
+  expect((await api(admin,'get','leads/workspace')).body.adOptions)
+    .toContainEqual({segment:'pharmacy',campaignName:'Campaign only'});
+});
+
+test('lead views are private to the signed-in account and survive login', async () => {
+  const read = async token => (await api(token,'get','auth/me').expect(200)).body.user.leadView;
+  const save = (token, leadView) => api(token,'put','auth/me/lead-view',{leadView,userId:a.id});
+  expect(await read(admin)).toBeNull();
+  await save(admin,'table').expect(200);
+  expect(await read(a.token)).toBeNull();
+  await save(a.token,'list').expect(200);
+  await save(d.token,'board').expect(200);
+  await save(a.token,'invalid').expect(400);
+  expect(await read(admin)).toBe('table');
+  expect(await read(d.token)).toBe('board');
+  const session = await request(app).post('/api/auth/login')
+    .send({email:'test0@local.test',password:'localpass'}).expect(200);
+  expect(session.body.user.leadView).toBe('list');
+  await save(session.body.token,'board').expect(200);
+  expect(await read(a.token)).toBe('board');
+  await request(app).put('/api/auth/me/lead-view').send({leadView:'table'}).expect(401);
+});
+
+test('column choices are account-specific and independent of the view', async () => {
+  const read = async token => (await api(token,'get','auth/me').expect(200)).body.user;
+  const save = (token, leadColumns) => api(token,'put','auth/me/lead-columns',{leadColumns,userId:a.id});
+  await save(admin,['contact','adName','actions']).expect(200);
+  expect((await read(a.token)).leadColumns).toBeNull();
+  await save(a.token,['phone','caller']).expect(200);
+  await save(d.token,['demoStatus','specialist']).expect(200);
+  await save(a.token,[]).expect(400);
+  await save(a.token,['phone','phone']).expect(400);
+  await save(a.token,[{}]).expect(400);
+  const session = await request(app).post('/api/auth/login')
+    .send({email:'test0@local.test',password:'localpass'}).expect(200);
+  expect(session.body.user.leadColumns).toEqual(['phone','caller']);
+  await api(a.token,'put','auth/me/lead-view',{leadView:'table'}).expect(200);
+  expect((await read(a.token)).leadColumns).toEqual(['phone','caller']);
+  expect((await read(admin)).leadColumns).toEqual(['contact','adName','actions']);
+  expect((await read(d.token)).leadColumns).toEqual(['demoStatus','specialist']);
+  await request(app).put('/api/auth/me/lead-columns').send({leadColumns:['id']}).expect(401);
+});
+
+test('rows per page defaults to 25 and persists only for the authenticated user', async () => {
+  const read = async token => (await api(token,'get','auth/me').expect(200)).body.user.leadPageSize;
+  const save = (token, leadPageSize) => api(token,'put','auth/me/lead-page-size',{leadPageSize,userId:b.id});
+  expect(await read(a.token)).toBe(25);
+  await save(a.token,50).expect(200);
+  expect(await read(b.token)).toBe(25);
+  await save(admin,100).expect(200);
+  await save(d.token,10).expect(200);
+  await save(a.token,55).expect(400);
+  const session = await request(app).post('/api/auth/login')
+    .send({email:'test0@local.test',password:'localpass'}).expect(200);
+  expect(session.body.user.leadPageSize).toBe(50);
+  expect(await read(admin)).toBe(100);
+  expect(await read(d.token)).toBe(10);
+  await save(session.body.token,25).expect(200);
+  expect(await read(a.token)).toBe(25);
+  await request(app).put('/api/auth/me/lead-page-size').send({leadPageSize:50}).expect(401);
+});
+
+test('column widths persist by account, independently of column selection and order', async () => {
+  const read = async token => (await api(token,'get','auth/me').expect(200)).body.user.leadWidths;
+  const save = (token, leadWidths) => api(token,'put','auth/me/lead-widths',{leadWidths,userId:b.id});
+  expect(await read(a.token)).toEqual({});
+  await save(a.token,{ads:280,contact:198}).expect(200);
+  await save(admin,{ads:330}).expect(200);
+  await api(a.token,'put','auth/me/lead-columns',{leadColumns:['contact','notes']}).expect(200);
+  for (const bad of [[],null,{contact:79},{ads:801},{ads:'200'},{ads:150.5}])
+    await save(a.token,bad).expect(400);
+  const session = await request(app).post('/api/auth/login')
+    .send({email:'test0@local.test',password:'localpass'}).expect(200);
+  expect(session.body.user.leadWidths).toEqual({ads:280,contact:198});
+  expect(await read(b.token)).toEqual({});
+  expect(await read(admin)).toEqual({ads:330});
+  await save(a.token,{}).expect(200);
+  expect(await read(a.token)).toEqual({});
+  await request(app).put('/api/auth/me/lead-widths').send({leadWidths:{ads:150}}).expect(401);
+});

@@ -1,3 +1,4 @@
+const { validAdName } = require('../utils/adFields');
 const { tx, config, check, all } = require('../crm');
 const { ingest } = require('../workflow');
 const axios = require('axios');
@@ -40,24 +41,30 @@ async function importCsv(csvData, fetchUrl, user, type, automatic = false) {
 
   const defaultSegment = (await config()).sheetSegment;
   // A row's position can change after sorting or inserting above it.
-  const ids = records.map((row) =>
+  // Keep pre-attribution hashes valid, even if the ad columns are added later.
+  const ids = records.map(({ ads, ...row }) =>
     createHash('sha256')
       .update(JSON.stringify([fetchUrl, type || defaultSegment, row]))
       .digest('hex'),
   );
-  const known = new Set();
-  if (automatic && ids.length) {
+  const known = new Map();
+  if (ids.length && (automatic || records.some(row => row.ads))) {
     const matches = await all(
-      'SELECT key FROM sheet_rows WHERE key = ANY($1::text[])',
+      `SELECT r.key, r."leadId", l."customFields"->>'adName' AS "adName",
+              l."customFields"->>'campaignName' AS "campaignName",
+              l."customFields"->>'adSetName' AS "adSetName"
+       FROM sheet_rows r JOIN leads l ON l.id = r."leadId"
+       WHERE r.key = ANY($1::text[])`,
       [ids],
     );
-    for (const match of matches) known.add(match.key);
+    for (const match of matches) known.set(match.key, match);
   }
   const owners = new Set();
   for (let i = 0; i < records.length; i++) {
     const row = records[i];
     const sheetRowId = ids[i];
-    if (known.has(sheetRowId)) {
+    const linked = known.get(sheetRowId);
+    if (automatic && linked && !Object.keys(row.ads || {}).some(k => !validAdName(linked[k]))) {
       skipped++;
       continue;
     }
@@ -84,16 +91,22 @@ async function importCsv(csvData, fetchUrl, user, type, automatic = false) {
             source: 'google_sheet',
             demoTime,
             segment: facilityType,
-            ...(row.platform && { customFields: { metaPlatform: row.platform } }),
+            sheetAds: row.ads,
+            linkedLeadId: row.ads && linked?.leadId,
+            adsOnly: automatic && !!linked,
+            customFields: {
+              ...row.ads,
+              ...(row.platform && { metaPlatform: row.platform }),
+              ...(meta && {
+                metaRole: meta.role,
+                metaPlatform: meta.platform,
+                metaCreatedAt: meta.created,
+              }),
+            },
             ...(meta && {
               email: meta.email || null,
               needForClinic: meta.requirements || null,
               ...(meta.priority && { priority: meta.priority }),
-              customFields: {
-                metaRole: meta.role,
-                metaPlatform: meta.platform,
-                metaCreatedAt: meta.created,
-              },
             }),
             sheet_row_id: sheetRowId,
           },

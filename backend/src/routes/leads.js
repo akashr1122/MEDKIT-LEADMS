@@ -1,3 +1,4 @@
+const { cleanAdFields } = require('../utils/adFields');
 const router = require('express').Router();
 const { authenticate, authorize } = require('../middleware/auth');
 const { Setting } = require('../models');
@@ -231,6 +232,7 @@ router.get(
       [...binds, params.id],
     );
     check(lead, 'Lead unavailable', 404);
+    cleanAdFields(lead.customFields);
     const detail = { lead };
     for (const [name, select] of Object.entries({
       activities:
