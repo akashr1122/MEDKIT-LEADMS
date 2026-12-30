@@ -1087,3 +1087,98 @@ test('column widths persist by account, independently of column selection and or
   expect(await read(a.token)).toEqual({});
   await request(app).put('/api/auth/me/lead-widths').send({leadWidths:{ads:150}}).expect(401);
 });
+
+test('newest lead is always first, whatever its source or follow-up', async () => {
+  const make = async (n, extra = {}) => (await api(admin,'post','leads',{
+    contactName:'SortCheck '+n, phone:'982211000'+n, segment:'pharmacy', assignedCallingAgentId:b.id, ...extra,
+  }).expect(201)).body.lead.id;
+  const due = await make(1), website = await make(2, {segment:'website'}), later = await make(3), plain = await make(4);
+  const age = (id, minutes) => all(`UPDATE leads SET "createdAt"=now()-$2*interval '1 minute' WHERE id=$1`,[id,minutes]);
+  await age(due,40); await age(website,30); await age(later,20); await age(plain,10);
+  await api(b.token,'patch','leads/'+due+'/follow',{dueAt:'2034-01-01T10:00'}).expect(200);
+  await api(b.token,'patch','leads/'+later+'/follow',{dueAt:'2034-01-02T10:00'}).expect(200);
+  for (const token of [admin,b.token]) {
+    const ids = async (query='') =>
+      (await api(token,'get','leads?search=SortCheck'+query).expect(200)).body.leads.map(l=>l.id);
+    expect(await ids()).toEqual([plain,later,website,due]);
+    expect(await ids('&sort=newest')).toEqual([plain,later,website,due]);
+    expect(await ids('&sort=oldest')).toEqual([due,website,later,plain]);
+    expect(await ids('&sort=followUp')).toEqual([due,later,plain,website]);
+    expect([...await ids('&size=2'),...await ids('&size=2&page=2')]).toEqual([plain,later,website,due]);
+    for (const bad of ['invalid','constructor'])
+      await api(token,'get','leads?sort='+bad).expect(400);
+  }
+});
+
+test('a repeat enquiry returns to the top, an imported old booking does not', async () => {
+  const make = async (n, segment='pharmacy') => (await api(admin,'post','leads',{
+    contactName:'RepeatCheck '+n, phone:'982211100'+n, segment, assignedCallingAgentId:b.id,
+  }).expect(201)).body.lead.id;
+  const ids = async (query='') =>
+    (await api(admin,'get','leads?search=RepeatCheck'+query).expect(200)).body.leads.map(l=>l.id);
+  const [first,two,three] = [await make(1),await make(2),await make(3,'website')];
+  await all(`UPDATE leads SET "createdAt"=now()-interval '90 days' WHERE id=$1`,[first]);
+  await all(`UPDATE leads SET "createdAt"=now()-interval '80 days' WHERE id=$1`,[two]);
+  await all(`UPDATE leads SET "createdAt"=now()-interval '70 days' WHERE id=$1`,[three]);
+  expect(await ids()).toEqual([three,two,first]);
+  expect(await ids('&queue=createdToday')).toEqual([]);
+  await api(admin,'post','leads',{contactName:'RepeatCheck 1',phone:'9822111001',segment:'pharmacy'}).expect(200);
+  expect(await ids()).toEqual([first,three,two]);
+  expect(await ids('&queue=createdToday')).toEqual([first]);
+  const send = bookings => request(app).post('/api/integrations/website-export')
+    .set('Authorization','Bearer '+admin).type('text').send(JSON.stringify({bookings})).expect(200);
+  const visit = {fullName:'RepeatCheck 2',phone:'9822111002',startsAt:'2034-02-01T10:00:00Z',status:'PENDING'};
+  const ago = days => new Date(Date.now()-days*86400000).toISOString();
+  await send([{...visit,id:'sort-old',createdAt:ago(75)}]);
+  expect(await ids()).toEqual([first,three,two]);
+  await send([{...visit,id:'sort-new',createdAt:new Date().toISOString()}]);
+  expect(await ids()).toEqual([two,first,three]);
+});
+
+test('a second Meta form lifts the lead once, edited and older sheet rows do not', async () => {
+  const {importCsv} = require('../src/controllers/leadController');
+  const row = (created,name='MetaRepeat',phone='9822112001') => [name,phone,'clinic_owner',created].join(',');
+  const sync = (...rows) => importCsv(['full_name,phone_number,which_best_describes_you?,created_time',...rows].join('\n'),
+    'meta-repeat',{role:'system'},'clinic',true);
+  const at = hours => new Date(Date.now()-hours*3600000).toISOString().replace('Z','+00:00');
+  const first = row(at(100));
+  expect((await sync(first)).created).toBe(1);
+  const lead = await one('SELECT id,priority,segment FROM leads WHERE phone=$1',['9822112001']);
+  await all(`UPDATE leads SET "createdAt"=now()-interval '99 hours' WHERE id=$1`,[lead.id]);
+  const seen = async () => (await api(admin,'get','leads?search=MetaRepeat').expect(200)).body.leads[0];
+  const before = (await seen()).arrivedAt;
+  await sync(first, row(at(100),'MetaRepeat edited'), row(at(300)), row('12/20/2026 10:00'), row(at(-5)));
+  expect((await seen()).arrivedAt).toBe(before);
+  const second = at(1);
+  expect(await sync(first,row(second))).toMatchObject({created:0,updated:1,errors:0});
+  expect(Date.parse((await seen()).arrivedAt)).toBe(Date.parse(second));
+  await sync(first,row(second));
+  await importCsv(['full_name,phone_number,which_best_describes_you?,created_time',row(second)].join('\n'),'another-tab',{role:'system'},'clinic');
+  expect(await all("SELECT id FROM lead_activities WHERE type='repeat_enquiry' AND \"leadId\"=$1",[lead.id])).toHaveLength(1);
+  expect(await one('SELECT id,priority,segment FROM leads WHERE phone=$1',['9822112001'])).toEqual(lead);
+});
+
+test('today, yesterday and last 7 days follow IST midnight and match their counts for every role', async () => {
+  const make = async (n, sql) => {
+    const { id } = (await api(admin,'post','leads',{
+      contactName:'DayCheck '+n, phone:'982211300'+n, segment:'laboratory', assignedCallingAgentId:b.id,
+    }).expect(201)).body.lead;
+    await all(`UPDATE leads SET "createdAt"=(date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')${sql}) AT TIME ZONE 'Asia/Kolkata' WHERE id=$1`,[id]);
+    return id;
+  };
+  const today = await make(1,''), late = await make(2,"-interval '1 second'"), early = await make(3,"-interval '1 day'"),
+    before = await make(4,"-interval '1 day 1 second'"), sixth = await make(5,"-interval '6 days'");
+  await make(6,"-interval '6 days 1 second'");
+  for (const token of [admin,b.token]) {
+    const ids = async queue => (await api(token,'get','leads?search=DayCheck&queue='+queue).expect(200)).body.leads.map(l=>l.id);
+    expect(await ids('createdToday')).toEqual([today]);
+    expect(await ids('createdYesterday')).toEqual([late,early]);
+    expect(await ids('createdWeek')).toEqual([today,late,early,before,sixth]);
+    const ws = (await api(token,'get','leads/workspace').expect(200)).body;
+    for (const queue of ['createdToday','createdYesterday','createdWeek']) {
+      const total = async filter => (await api(token,'get','leads?queue='+queue+filter).expect(200)).body.total;
+      expect(ws.queues[queue]).toBe(await total(''));
+      expect(ws.segments.find(s=>s.key==='laboratory')[queue]).toBe(await total('&segment=laboratory'));
+    }
+  }
+});

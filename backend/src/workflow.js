@@ -11,6 +11,7 @@ const {
   stamp,
   config,
 } = require('./crm');
+const { arrivedAt } = require('./queries');
 const contact = [
   'doctorName',
   'clinicName',
@@ -114,6 +115,19 @@ function missingAds(fields, ads) {
   );
 }
 
+// A sheet row for a known phone is a repeat enquiry only when Meta dates the form after
+// the lead last came in. Edited rows, overlapping tabs and re-imports must not count.
+async function repeatFromSheet(t, l, user, sent) {
+  if (!/^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:?\d\d)$/.test(sent || '')) return false;
+  const time = Date.parse(sent);
+  if (!Number.isFinite(time) || time > Date.now()) return false;
+  const last = await one(`SELECT ${arrivedAt} AS at FROM leads l WHERE l.id=$1`, [l.id], t);
+  if (time <= +new Date(last.at)) return false;
+  await log(t, l.id, user, 'repeat_enquiry', 'Repeat enquiry via sheet', null, null,
+    { at: new Date(time).toISOString() });
+  return true;
+}
+
 async function ingest(t, b, user, kind = 'manual', booking = null) {
   const settings = await config(),
     segment = ['hospital', 'clinic & hospital', 'clinic and hospital'].includes(
@@ -184,6 +198,7 @@ async function ingest(t, b, user, kind = 'manual', booking = null) {
       return { lead: known, duplicate: true };
     }
     if (known) {
+      const again = await repeatFromSheet(t, known, user, b.customFields?.metaCreatedAt);
       // Raw Meta exports can clarify the default subtype of a copied sheet row.
       const enrichMeta = segment === 'clinic' && known.segment === segment &&
         known.source === 'google_sheet' && known.sheet_row_id && b.customFields?.metaRole &&
@@ -217,7 +232,7 @@ async function ingest(t, b, user, kind = 'manual', booking = null) {
       }
       return {
         lead: known,
-        skipped: !addTime && !Object.keys(fill).length,
+        skipped: !again && !addTime && !Object.keys(fill).length,
         duplicate: true,
       };
     }

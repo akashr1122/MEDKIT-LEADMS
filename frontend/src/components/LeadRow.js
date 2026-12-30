@@ -5,7 +5,18 @@ import React from 'react';
 import { HiOutlinePencilAlt, HiOutlineUserAdd, HiOutlineCalendar, HiOutlineClock, HiOutlinePhone, HiOutlinePlus, HiOutlineClipboardCopy } from 'react-icons/hi';
 import { FaWhatsapp } from 'react-icons/fa';
 import { toast } from 'react-toastify';
-import { fmt, useWorkspace, problem } from '../context/Workspace';
+import { day, fmt, useWorkspace, problem } from '../context/Workspace';
+
+export function Received({ lead }) {
+  if (!lead.arrivedAt) return null;
+  const again = Date.parse(lead.arrivedAt) - Date.parse(lead.createdAt) > 60000;
+  return (
+    <small className="received">
+      {day(lead.arrivedAt) === day() && <b className={again ? 'again' : ''}>{again ? 'REPEAT' : 'NEW'}</b>}
+      {again ? 'Enquired again' : 'Received'} {fmt(lead.arrivedAt)}
+    </small>
+  );
+}
 
 export function LeadNotes({ lead, open, compact }) {
   const [expanded, expand] = React.useState(false);
@@ -93,6 +104,7 @@ export default function LeadRow({ lead, pipeline, catalog, open, selected, toggl
     const cells = {
       contact: <td key="contact">
           <div className="grid-person">{checkbox}<button className="grid-title">{title}</button></div>
+          <Received lead={lead} />
           {contact}
           <small>{label} · <strong className={'priority-' + lead.priority}>{lead.priority}</strong></small>
           {details && <small className="grid-truncate" title={details}>{details}</small>}
@@ -145,6 +157,7 @@ export default function LeadRow({ lead, pipeline, catalog, open, selected, toggl
           {checkbox}
         <div>
           <button className="person-name">{title}</button>
+          <Received lead={lead} />
           {admin && lead.phoneMatches>1 && <small className="duplicate-label">#{lead.id} · {lead.phoneMatches} leads share {lead.phoneNormalized}</small>}
           <Platform value={fields.metaPlatform} />
           {(fields.adName || fields.campaignName) && (

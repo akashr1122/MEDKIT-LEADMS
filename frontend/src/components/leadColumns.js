@@ -29,7 +29,7 @@ export const groups = {
     startsAt: 'Booked demo', bookingSource: 'Booking source',
   },
   'Activity dates': {
-    createdAt: 'Created', updatedAt: 'Last updated', lastActivityAt: 'Last activity',
+    arrivedAt: 'Received', createdAt: 'Created', updatedAt: 'Last updated', lastActivityAt: 'Last activity',
     firstCalledAt: 'First called', bookedAt: 'Booked on', wonAt: 'Won on', lostAt: 'Lost on',
   },
   'Clinic & hospital': {

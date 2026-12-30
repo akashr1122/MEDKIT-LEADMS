@@ -1,10 +1,30 @@
 const { cleanAdFields } = require('./utils/adFields');
 const { platformSQL, platformKey } = require('./platform');
 const { one, all, check, config, access } = require('./crm');
+// When the lead last came to us: created, booked on the website, or enquired again.
+// Bookings are dated by bookedAt, because their activity is stamped with the import time.
+const arrivedAt = `greatest(l."createdAt",l."bookedAt",(SELECT max(coalesce((r.meta->>'at')::timestamptz,r."createdAt"))
+  FROM lead_activities r WHERE r."leadId"=l.id AND r.type='repeat_enquiry' AND r.note IS DISTINCT FROM 'New website booking'))`;
+const arrivedOn = `(${arrivedAt} AT TIME ZONE 'Asia/Kolkata')::date`;
+const arrivals = (day) => {
+  const today = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
+  return {
+    createdToday: `${day}=${today}`,
+    createdYesterday: `${day}=${today}-1`,
+    createdWeek: `${day}>${today}-7`,
+  };
+};
+const arrivalCounts = Object.entries(arrivals('arrived'))
+  .map(([key, sql]) => `count(*) FILTER(WHERE ${sql})::int "${key}"`).join(',');
+const sorts = {
+  newest: '"arrivedAt" DESC,l.id DESC',
+  oldest: '"arrivedAt",l.id',
+  followUp: '"personalDueAt" ASC NULLS LAST,"arrivedAt" DESC,l.id DESC',
+};
 // Use the same predicates for dashboard totals, lists, Kanban and CSV.
 function funnel(sla) {
   return {
-    createdToday: `(l."createdAt" AT TIME ZONE 'Asia/Kolkata')::date=(now() AT TIME ZONE 'Asia/Kolkata')::date`,
+    ...arrivals(arrivedOn),
     contacted: `(l."firstCalledAt" IS NOT NULL OR EXISTS(SELECT 1 FROM lead_statuses cs WHERE cs.id=l."callStatusId" AND cs.code IS DISTINCT FROM 'Pending'))`,
     interested: `(EXISTS(SELECT 1 FROM lead_statuses cs WHERE cs.id=l."callStatusId" AND cs.code='Interested') OR EXISTS(SELECT 1 FROM lead_activities a WHERE a."leadId"=l.id AND a.meta->>'code'='Interested'))`,
     sheetOnly: `(l.sheet_row_id IS NOT NULL AND l."demoDate" IS NOT NULL AND NOT EXISTS(SELECT 1 FROM demos d WHERE d."leadId"=l.id))`,
@@ -147,6 +167,8 @@ function page(q) {
   return ' LIMIT ' + size + ' OFFSET ' + offset;
 }
 async function list({ user, query: q }) {
+  const sort = q.sort || 'newest';
+  check(Object.hasOwn(sorts, sort), 'Invalid sort');
   const { sql, binds } = where(user, q, q.queue === 'breach' ? (await config()).sla : undefined);
   const { total } = await one(
     'SELECT count(*)::int total FROM leads l WHERE ' + sql,
@@ -156,7 +178,7 @@ async function list({ user, query: q }) {
     `(SELECT min(f."dueAt") FROM follow_ups f WHERE f."leadId"=l.id AND f."assignedToId"=${Number(user.id)} AND f.status='pending')`;
   const leads = await all(
     'SELECT ' +
-      projection + (user.role==='admin' ? `, (SELECT count(*)::int FROM leads m
+      projection + `, ${arrivedAt} AS "arrivedAt"` + (user.role==='admin' ? `, (SELECT count(*)::int FROM leads m
         WHERE m."phoneNormalized"=l."phoneNormalized") AS "phoneMatches"` : '') + ', ' + personal + ` AS "personalDueAt",
       (SELECT json_agg(n ORDER BY n."createdAt" DESC, n.id DESC) FROM (
         SELECT DISTINCT ON (a."createdAt", trim(a.note))
@@ -178,8 +200,7 @@ async function list({ user, query: q }) {
       joins +
       'WHERE ' +
       sql +
-      (q.queue==='duplicates' ? ' ORDER BY l."phoneNormalized",l.id' :
-      ` ORDER BY (l.segment='website' AND l."firstCalledAt" IS NULL) DESC,"personalDueAt" ASC NULLS LAST,l.id DESC`) +
+      ' ORDER BY ' + (q.queue==='duplicates' ? 'l."phoneNormalized",l.id' : sorts[sort]) +
       page(q),
     binds,
   );
@@ -193,7 +214,8 @@ async function workspace({ user, query: q }) {
   const settings = await config(),
     { sql, binds } = where(user);
   const counts = await all(
-    `SELECT segment,count(*)::int total,count(*) FILTER(WHERE "firstCalledAt" IS NULL)::int untouched FROM leads l WHERE ${sql} GROUP BY segment`,
+    `WITH mine AS MATERIALIZED (SELECT l.segment,l."firstCalledAt",${arrivedOn} AS arrived FROM leads l WHERE ${sql})
+     SELECT segment,count(*)::int total,count(*) FILTER(WHERE "firstCalledAt" IS NULL)::int untouched,${arrivalCounts} FROM mine GROUP BY segment`,
     binds,
   );
   // Use the same access rules as the list, independent of pagination.
@@ -238,6 +260,8 @@ async function workspace({ user, query: q }) {
  FROM leads l WHERE ${sql}`,
     binds,
   );
+  for (const key of Object.keys(arrivals()))
+    queues[key] = counts.reduce((sum, row) => sum + row[key], 0);
   const events = await all(
     `SELECT a.id,a.type,l.id AS "leadId",l."doctorName" AS name,
       d."scheduledAt" FROM lead_activities a JOIN leads l ON l.id=a."leadId"
@@ -316,4 +340,4 @@ async function agenda({ user, query: q }) {
     ' ORDER BY f."dueAt",f.id' + page(q), binds);
   return { items, total };
 }
-module.exports = { agenda, funnel, where, projection, joins, page, list, workspace, calendar };
+module.exports = { agenda, arrivedAt, funnel, where, projection, joins, page, list, workspace, calendar };

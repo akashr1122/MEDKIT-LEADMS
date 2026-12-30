@@ -1,12 +1,12 @@
 import { PlatformFilter } from '../components/Platform';
 import StatusMenu from '../components/StatusMenu';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useWorkspace, fmt, day, problem } from '../context/Workspace';
 import api from '../services/api';
-import LeadRow, { LeadNotes } from '../components/LeadRow';
+import LeadRow, { LeadNotes, Received } from '../components/LeadRow';
 import { LeadTable, useLeadView } from '../components/LeadViews';
 import LeadDrawer from '../components/LeadDrawer';
 import Agenda from '../components/Agenda';
@@ -191,6 +191,7 @@ function Lane({ s, q, p, open, events, size }) {
             onDragStart={(e) => e.dataTransfer.setData('text/plain', l.id)}
             onClick={() => open(l.id)}>
             <b>{l.contactName}</b>
+            <Received lead={l} />
             <small>
               {l.businessName} · {l.segment === 'clinic'
                 ? l.customFields.facilityType === 'hospital' ? 'Hospital' : 'Clinic'
@@ -253,6 +254,9 @@ export default function Leads() {
     [agent, assign] = useState(''),
     [bulkRole, setBulkRole] = useState(''),
     [move, transfer] = useState(true);
+  // Follow-up queues are worked by due time. Every other view starts with the newest lead.
+  const sort = q.sort || (['overdue', 'today'].includes(q.queue) || q.followUpDate ? 'followUp' : 'newest');
+  const query = useMemo(() => ({ ...q, sort }), [q, sort]);
   const ids = selection.map(item=>item.id);
   const select = items => {
     setSelection(items.map(({id, segment})=>({id, segment})));
@@ -286,7 +290,7 @@ export default function Leads() {
     const timer = setTimeout(
       () =>
         api
-          .get('/leads', { params: { ...q, page, size } })
+          .get('/leads', { params: { ...query, page, size } })
           .then((r) => {
             if (!active) return;
             if (page > 1 && !r.data.leads.length) turn(Math.max(1, Math.ceil(r.data.total / size)));
@@ -299,7 +303,7 @@ export default function Leads() {
       active = false;
       clearTimeout(timer);
     };
-  }, [q, page, size, events, mode]);
+  }, [query, page, size, events, mode]);
   const ads = adOptions.filter(row => !q.segment || row.segment === q.segment);
   const adChoices = key => {
     const rows = ads.filter(row =>
@@ -312,6 +316,7 @@ export default function Leads() {
   };
   const update = (k, v) => {
     const next = { ...q, [k]: v };
+    if (k === 'queue' || k === 'followUpDate') delete next.sort;
     if (k === 'assignment' && v === 'unassigned') delete next.agent;
     if (k === 'agent' && v && q.assignment === 'unassigned') delete next.assignment;
     if (k === 'campaignName') delete next.adSetName;
@@ -388,12 +393,16 @@ export default function Leads() {
       pipeline={p} catalog={catalog} open={open} selected={ids.includes(l.id)}
       toggle={checked => select(checked ? [...selection, l] : selection.filter(i => i.id !== l.id))} />
   ));
+  const arrivals = q.segment ? segments.find(s => s.key === q.segment) : queues;
   const queueOptions = Object.entries({
           '': 'All leads',
+          createdToday: 'New today · ' + (arrivals?.createdToday || 0),
+          createdYesterday: 'Yesterday · ' + (arrivals?.createdYesterday || 0),
+          createdWeek: 'Last 7 days · ' + (arrivals?.createdWeek || 0),
           hot: 'Website · untouched',
           ...(admin && (!q.segment || website) ? { breach: 'SLA breached' } : {}),
-          ...(['createdToday','contacted','interested','scheduled','sheetOnly','done'].includes(q.queue) ? {
-            [q.queue]: { createdToday: 'New today', contacted: 'Contacted', interested: 'Interested', scheduled: 'Demo scheduled', sheetOnly: 'Sheet demo only', done: 'Demo done' }[q.queue],
+          ...(['contacted','interested','scheduled','sheetOnly','done'].includes(q.queue) ? {
+            [q.queue]: { contacted: 'Contacted', interested: 'Interested', scheduled: 'Demo scheduled', sheetOnly: 'Sheet demo only', done: 'Demo done' }[q.queue],
           } : {}),
           overdue: 'Overdue',
           today: 'Due today',
@@ -676,13 +685,22 @@ export default function Leads() {
           </button>
         </div>
       )}
-      {controls}
+      <div className="lead-toolbar">
+        {controls}
+        {q.queue !== 'duplicates' && <label>Sort
+          <select value={sort} onChange={e => update('sort', e.target.value)}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="followUp">Follow-up due first</option>
+          </select>
+        </label>}
+      </div>
       {mode === 'board' ? (
         <div className="board">
           {options.map((s) => (
             <Lane
-              key={s.id + JSON.stringify(q)}
-              {...{ q, s, p, open, events, size }}
+              key={s.id + JSON.stringify(query)}
+              {...{ q: query, s, p, open, events, size }}
             />
           ))}
         </div>
